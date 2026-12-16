@@ -19,6 +19,7 @@ def main() -> None:
     _ = parser.add_argument(
         "--exercises", action="store_true", help="Detect numbered exercises"
     )
+    _ = parser.add_argument("--middle", type=Path, help="MinerU middle JSON for recovering cross-page text")
     args = parser.parse_args()
 
     book = Path(f"{args.book}.pdf")
@@ -32,11 +33,13 @@ def main() -> None:
 
     book_dir = SEMANTIC_DIR / book.stem
     extraction = OCR_DIR / f"{book.stem}.json"
+    sidecar = extraction.with_suffix(".middle.json")
+    middle = args.middle if args.middle is not None else sidecar if sidecar.is_file() else None
     try:
         if not pdf.is_file():
             raise FileNotFoundError(pdf)
         result = transform_book(
-            pdf, load_chunks(extraction), exercises=cast(bool, args.exercises)
+            pdf, load_chunks(extraction, middle), exercises=cast(bool, args.exercises)
         )
         book_dir.mkdir(parents=True, exist_ok=True)
         for name, data in (

@@ -316,11 +316,20 @@ CONTINUE = re.compile(
 )
 ITEM = re.compile(r"(?:^|\s)([a-hа-вьс])\)", re.I)
 LIST_ITEM = re.compile(
-    r"(?im)^[ \t]*(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])(?P<style>\),?|\.)[ \t]+(?=\S)"
+    r"(?im)^[ \t]*(?:[(]?[ \t]*(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])"
+    r"(?P<style>\),?|\.|[°º])|(?P<circled>[①-⑳❶-❿]))[ \t]+(?=\S)"
 )
 INLINE_LIST_ITEM = re.compile(
-    r"(?i)(?<=[.;:,])[ \t]+(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])"
+    r"(?i)(?<=[.;:,])[ \t]+[(]?[ \t]*(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])"
     r"(?P<style>\),?)[ \t]+(?=\S)"
+)
+LATEX_LIST_ITEM = re.compile(
+    r"^[ \t]*\$[ \t]*(?:"
+    r"(?P<degree>\d{1,3})[ \t]*\^[ \t]*(?:\{[ \t]*)?\\(?:circ|degree)(?![a-z])[ \t]*\}?"
+    r"|\\(?:textcircled|circled)[ \t]*\{[ \t]*(?P<circle>\d{1,3})[ \t]*\}"
+    r"|\\(?:circ|bigcirc)[ \t]+(?P<after_circle>\d{1,3})"
+    r"|\(?[ \t]*(?P<ordinal>\d{1,3})[ \t]*(?P<style>[.)]))[ \t]*\$"
+    r"(?:[ \t]*\))?[ \t]+(?=\S)"
 )
 PRIMED_LIST_ITEM = re.compile(
     r"^\s*(?:\$\s*(?P<latex>\d{1,3})\s*\^\s*\{?\s*\\prime\s*\}?\s*\$\s*\)?"
@@ -331,6 +340,7 @@ LETTER_ORDINALS = {
     for index, variants in enumerate(("aа", "bбь", "cвс", "dг", "eд", "fе", "gж", "hз"), 1)
     for letter in variants
 }
+FIGURE_CAPTION = re.compile(r"^\s*[рp]и[сc](?:унок)?\.?\s*№?\s*\d+(?:\.\d+)*\.?\s*$", re.I)
 MATH_ITEM = re.compile(
     r"^\$\s*(?:\d+\s*\^\s*\{\s*\\circ|\\(?:alpha|beta)\s*_|\\mathrm\s*\{\s*a\s*\}\s*\^)"
 )
@@ -358,9 +368,20 @@ LIST_INTRO = re.compile(
 )
 
 
+def list_head(text):
+    return LIST_ITEM.match(text) or LATEX_LIST_ITEM.match(text)
+
+
 def item_key(match):
-    ordinal = match["ordinal"].lower()
-    punctuation = match["style"].rstrip(",")
+    groups = match.groupdict()
+    if circled := groups.get("circled"):
+        base = "①" if "①" <= circled <= "⑳" else "❶"
+        return ord(circled) - ord(base) + 1, "number", "°"
+    circle = groups.get("degree") or groups.get("circle") or groups.get("after_circle")
+    if circle:
+        return int(circle), "number", "°"
+    ordinal = groups["ordinal"].lower()
+    punctuation = groups["style"].rstrip(",").replace("º", "°")
     if ordinal.isdecimal():
         return int(ordinal), "number", punctuation
     return LETTER_ORDINALS[ordinal], "letter", punctuation
@@ -373,15 +394,15 @@ def next_list_item(text, previous, expected):
         if number == expected[0] - 1:
             return expected
     masked = INLINE_MATH.sub(lambda m: "\ufffc" * len(m[0]), text)
-    items = sorted(
-        [*LIST_ITEM.finditer(masked), *INLINE_LIST_ITEM.finditer(masked)],
-        key=lambda item: item.start("ordinal"),
-    )
+    items = [*LIST_ITEM.finditer(masked), *INLINE_LIST_ITEM.finditer(masked)]
+    if latex := LATEX_LIST_ITEM.match(text):
+        items.append(latex)
+    items.sort(key=lambda item: item.start())
     if not items:
         return None
     number, family, punctuation = item_key(items[0])
     if expected is None:
-        intro = text[:items[0].start("ordinal")].rstrip() or previous
+        intro = text[:items[0].start()].rstrip() or previous
         if number != 1 or not LIST_INTRO.search(intro):
             return None
     elif expected != (number, family, punctuation):
@@ -393,7 +414,7 @@ def next_list_item(text, previous, expected):
     return number + 1, family, punctuation
 
 
-def list_continues(blocks, start, limit, starts, expected):
+def list_continues(blocks, start, limit, starts, expected, *, nested=False):
     """Look past a few continuation blocks for the next item in an open list."""
     for i in range(start, min(limit, start + 4)):
         block = blocks[i]
@@ -408,7 +429,9 @@ def list_continues(blocks, start, limit, starts, expected):
             break
         if next_list_item(text, "", expected) is not None:
             return True
-        if LIST_ITEM.match(text):
+        if marker := list_head(text):
+            if nested and item_key(marker)[1] == "letter":
+                continue
             break
         if not (
             text[0].islower()
@@ -456,9 +479,11 @@ def decision(previous, block, seen_items):
         return "join"
     if PROOF.match(text) and text.startswith(("(", "cП", "сП")):
         return "possible_proof"
+    if text[0].islower():
+        return "join"
     if previous.endswith((".", "!", "?")):
         return "sentence_end"
-    if text[0].islower() or previous.endswith((",", ";", ":")):
+    if previous.endswith((",", ";", ":")):
         return "join"
     if text.startswith("$") and not text.startswith(r"$\textbf"):
         return "join"
@@ -545,7 +570,7 @@ def assemble(blocks, nodes, objects):
                 if i in starts:
                     reason = "next_object"
                     break
-                if block["type"] in {"discarded", "image"}:
+                if block["type"] in {"discarded", "image"} or FIGURE_CAPTION.fullmatch(block.get("text", "")):
                     continue
                 if block["type"] not in {"text", "equation"}:
                     reason = "non_text"
@@ -567,33 +592,39 @@ def assemble(blocks, nodes, objects):
                 if (
                     list_item is None and expected is None
                     and block["type"] == "text" and not block.get("text_level")
-                    and LIST_ITEM.match(text)
+                    and list_head(text)
                     and (candidate := next_list_item(text, ":", None))
                     and (candidate[0] > 2 or list_continues(blocks, i + 1, limit, starts, candidate))
                 ):
                     list_item = candidate
+                if (
+                    list_item is None and expected is None
+                    and block["type"] == "text" and not block.get("text_level")
+                    and previous_prose.endswith((";", ","))
+                    and (marker := LATEX_LIST_ITEM.match(text))
+                    and (key := item_key(marker))[0] > 1
+                ):
+                    following = (key[0] + 1, key[1], key[2])
+                    if list_continues(blocks, i + 1, limit, starts, following):
+                        list_item = following
                 if list_item is not None:
                     expected = list_item
                     last_item = len(spans) + 1
                     reason = "join"
-                elif expected is not None and (item := LIST_ITEM.match(text)):
+                elif expected is not None and (item := list_head(text)):
                     if (
                         expected[1] == "number"
                         and item_key(item)[:2] == (1, "letter")
-                        and re.search(r"\b(?:что|[uи][mт][oо])[:,]?\s*$", previous_prose, re.I)
+                        and (
+                            re.search(r"\b(?:что|[uи][mт][oо])[:,]?\s*$", previous_prose, re.I)
+                            or list_continues(blocks, i + 1, limit, starts, expected, nested=True)
+                        )
                     ):
                         reason = "join"
                     else:
                         reason = "list_restart"
                 else:
                     reason = decision(previous, block, seen_items)
-                    if (
-                        reason == "sentence_end"
-                        and blocks[spans[-1]["block_id"]]["type"] == "equation"
-                        and not previous_prose.endswith((".", "!", "?"))
-                        and LOWERCASE_CONTINUATION.match(text)
-                    ):
-                        reason = "join"
                     if (
                         reason in {"sentence_end", "uncertain"}
                         and expected is not None
@@ -1021,6 +1052,75 @@ AFTER_PROOF = re.compile(
 )
 
 
+PROOF_LOOKBACK = 5
+
+
+def recover_preproof_text(blocks, nodes, statements, proofs):
+    """Attach a short unassigned passage before an explicit proof heading."""
+    parents = section_ids(len(blocks), nodes, set(), blocks)
+    owners = defaultdict(list)
+    linked = {proof["proof_of"] for proof in proofs}
+    for obj in [*statements, *proofs]:
+        for span in obj["spans"]:
+            owners[span["block_id"]].append(obj)
+
+    changed = False
+    for index, block in enumerate(blocks):
+        parent = parents[index]
+        if (
+            block["type"] != "text"
+            or parent is None
+            or index in owners
+            or not PROOF_HEADING.match(block.get("text", "").lstrip())
+        ):
+            continue
+        gap = []
+        for i in range(index - 1, max(-1, index - PROOF_LOOKBACK - 1), -1):
+            previous = blocks[i]
+            if parents[i] != parent:
+                break
+            if i in owners:
+                owner = max(
+                    owners[i],
+                    key=lambda obj: (obj["spans"][-1]["block_id"], obj["spans"][-1]["end"]),
+                )
+                if (
+                    gap and owner["type"] in PROVABLE and owner["id"] not in linked
+                    and owner.get("stop_reason") != "possible_reference"
+                    and owner["spans"][-1]["block_id"] == i
+                ):
+                    extra = list(reversed(gap))
+                    owner["spans"].extend(extra)
+                    owner["text"] += "\n" + "\n".join(
+                        blocks[s["block_id"]]["text"][:s["end"]] for s in extra
+                    )
+                    owner.update(
+                        end_page_idx=blocks[extra[-1]["block_id"]]["page_idx"],
+                        boundary_status="estimated",
+                        stop_reason="explicit_stop",
+                    )
+                    linked.add(owner["id"])
+                    for span in extra:
+                        owners[span["block_id"]].append(owner)
+                    changed = True
+                break
+            text = previous.get("text", "").rstrip()
+            if previous["type"] == "discarded" or not text:
+                continue
+            if (
+                previous["type"] not in {"text", "equation"}
+                or previous.get("text_level")
+                or (previous["type"] == "text" and (
+                    object_starts(text, False) or NOTE_HEADING.match(text)
+                    or PROOF_HEADING.match(text.lstrip()) or proof_offset(text) is not None
+                    or EXERCISE_HEADING.match(text.lstrip())
+                ))
+            ):
+                break
+            gap.append({"block_id": i, "start": 0, "end": len(text)})
+    return changed
+
+
 def collect_proofs(blocks, nodes, statements):
     sections = {node["id"]: node for node in nodes}
     occupied = defaultdict(list)
@@ -1145,7 +1245,7 @@ def example_series(blocks, nodes, existing):
         for j in range(i + 1, min(limit, i + 48)):
             part = blocks[j]
             text = part.get("text", "").rstrip()
-            if part["type"] == "discarded" or not text:
+            if part["type"] in {"discarded", "image"} or not text or FIGURE_CAPTION.fullmatch(text):
                 continue
             if (
                 parents[j] != parent or j in starts or part.get("text_level")
@@ -1156,7 +1256,7 @@ def example_series(blocks, nodes, existing):
             ):
                 break
             span = {"block_id": j, "start": 0, "end": len(text)}
-            marker = LIST_ITEM.match(text) if part["type"] == "text" else None
+            marker = list_head(text) if part["type"] == "text" else None
             if marker:
                 key = item_key(marker)
                 if key != (expected or (1, key[1], key[2])):
@@ -1322,7 +1422,10 @@ def extract_objects(
     definitions = implicit_definitions(blocks, nodes, objects)
     separate_series_definitions(blocks, examples, definitions)
     objects += examples + definitions
-    objects += collect_proofs(blocks, nodes, objects)
+    proofs = collect_proofs(blocks, nodes, objects)
+    if recover_preproof_text(blocks, nodes, objects, proofs):
+        proofs = collect_proofs(blocks, nodes, objects)
+    objects += proofs
     objects += collect_notes(blocks, nodes, objects)
     objects += convention_definitions(blocks, nodes, objects)
     attach_solutions(blocks, objects)
