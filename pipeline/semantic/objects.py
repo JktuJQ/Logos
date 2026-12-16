@@ -566,6 +566,37 @@ def extend_definition(blocks, spans, limit, occupied):
         spans.append({"block_id": i, "start": 0, "end": right})
 
 
+DEFINING_FORMULA = re.compile(r":\s*=|≔|\\(?:coloneqq|colonequals|vcentcolon)\b")
+DEFINITION_CONTINUATION = re.compile(
+    r"^\s*(?:состоящ\w*|образованн\w*|определяем\w*|заданн\w*|"
+    r"удовлетворяющ\w*|содержащ\w*|котор\w*)\b"
+)
+
+
+def definition_after_formula(blocks, i, limit):
+    """Find the end of an unfinished naming clause around a defining equality."""
+    if i + 2 >= limit:
+        return []
+    formula, continuation = blocks[i + 1 : i + 3]
+    if (
+        formula["type"] != "equation"
+        or not DEFINING_FORMULA.search(formula.get("text", ""))
+        or continuation["type"] != "text"
+        or continuation.get("text_level")
+        or not DEFINITION_CONTINUATION.match(continuation.get("text", ""))
+    ):
+        return []
+    text = continuation["text"]
+    masked = INLINE_MATH.sub(lambda m: " " * len(m[0]), text)
+    end = SENTENCE.search(masked)
+    if end is None:
+        return []
+    return [
+        {"block_id": i + 1, "start": 0, "end": len(formula["text"].rstrip())},
+        {"block_id": i + 2, "start": 0, "end": end.end()},
+    ]
+
+
 def implicit_definitions(blocks, nodes, existing):
     sections = [node for node in nodes if node["type"] == "section"]
     occupied = {span["block_id"] for obj in existing for span in obj["spans"]}
@@ -645,7 +676,13 @@ def implicit_definitions(blocks, nodes, existing):
         if re.match(r"\s*(?:\d+\.|[a-zа-я]\))", clause, re.I):
             continue
         prefix = []
+        suffix = (
+            definition_after_formula(blocks, i, exercises[section["id"]])
+            if cue and stop is None
+            else []
+        )
         if (
+
             cue
             and left == 0
             and i >= section["start_block"] + 3
@@ -659,7 +696,7 @@ def implicit_definitions(blocks, nodes, existing):
                 {"block_id": j, "start": 0, "end": len(blocks[j]["text"].rstrip())}
                 for j in (i - 2, i - 1)
             ]
-        elif cue and not CONDITION.search(clause):
+        elif cue and not suffix and not CONDITION.search(clause):
             if not (
                 left == 0
                 and re.match(r"^назов[её]м\b", text, re.I)
@@ -686,8 +723,8 @@ def implicit_definitions(blocks, nodes, existing):
                     "end": len(blocks[i - 1]["text"].rstrip()),
                 },
             ]
-        spans = prefix + [{"block_id": i, "start": left, "end": right}]
-        if stop is None:
+        spans = prefix + [{"block_id": i, "start": left, "end": right}] + suffix
+        if stop is None and not suffix:
             extend_definition(blocks, spans, exercises[section["id"]], occupied)
             if spans[-1]["block_id"] == i:
                 continue
