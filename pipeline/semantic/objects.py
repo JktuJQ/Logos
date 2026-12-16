@@ -315,6 +315,8 @@ CONTINUE = re.compile(
     re.I,
 )
 ITEM = re.compile(r"(?:^|\s)([a-hа-вьс])\)", re.I)
+BULLET_START = re.compile(r"^\s*[•∙●◦▪‣·]\s+(?=\S)")
+BULLET_INLINE = re.compile(r"(?:^|\s)[•∙●◦▪‣·]\s+(?=\S)")
 LIST_ITEM = re.compile(
     r"(?im)^[ \t]*(?:[(]?[ \t]*(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])"
     r"(?P<style>\),?|\.|[°º])|(?P<circled>[①-⑳❶-❿]))[ \t]+(?=\S)"
@@ -427,13 +429,16 @@ def list_continues(blocks, start, limit, starts, expected, *, nested=False):
             continue
         if block["type"] != "text" or STOP.match(text) or proof_offset(text) is not None:
             break
-        if next_list_item(text, "", expected) is not None:
+        if expected is None:
+            if BULLET_START.match(text):
+                return True
+        elif next_list_item(text, "", expected) is not None:
             return True
         if marker := list_head(text):
             if nested and item_key(marker)[1] == "letter":
                 continue
             break
-        if not (
+        if expected is not None and not (
             text[0].islower()
             or CONTINUE.match(text)
             or re.match(r"^(?:Если|Пусть|Для|В этом случае|Отсюда|Следовательно)\b", text)
@@ -562,6 +567,7 @@ def assemble(blocks, nodes, objects):
                 if not tail.strip(" .:"):
                     previous = ":"
             seen_items = bool(ITEM.search(initial))
+            bullets = bool(BULLET_INLINE.search(INLINE_MATH.sub(" ", initial)))
             expected = opening_list(initial)
             last_item = len(spans)
             limit = nodes[obj["parent_id"]]["end_block_exclusive"]
@@ -611,6 +617,23 @@ def assemble(blocks, nodes, objects):
                     expected = list_item
                     last_item = len(spans) + 1
                     reason = "join"
+                elif (
+                    block["type"] == "text" and not block.get("text_level")
+                    and (block.get("continuation_of") == spans[-1]["block_id"] or (
+                        bullets and blocks[spans[-1]["block_id"]]["type"] == "equation"
+                        and previous_prose.endswith(":")
+                        and not STOP.match(text) and not NOTE_HEADING.match(text)
+                        and proof_offset(text) is None
+                    ))
+                ):
+                    reason = "join"
+                elif (
+                    block["type"] == "text" and not block.get("text_level")
+                    and BULLET_START.match(text)
+                    and (bullets or previous_prose.endswith(":") or expected is not None)
+                ):
+                    bullets = True
+                    reason = "join"
                 elif expected is not None and (item := list_head(text)):
                     if (
                         expected[1] == "number"
@@ -627,8 +650,8 @@ def assemble(blocks, nodes, objects):
                     reason = decision(previous, block, seen_items)
                     if (
                         reason in {"sentence_end", "uncertain"}
-                        and expected is not None
-                        and list_continues(blocks, i, limit, starts, expected)
+                        and (expected is not None or bullets)
+                        and list_continues(blocks, i, limit, starts, expected if not bullets else None)
                     ):
                         reason = "join"
                 if reason != "join":
@@ -694,6 +717,7 @@ FIRST_MENTION_CLAUSE = re.compile(
 
 def extend_definition(blocks, spans, limit, occupied):
     expected = None
+    bullets = False
     for i in range(spans[-1]["block_id"] + 1, limit):
         block = blocks[i]
         if i in occupied:
@@ -713,6 +737,12 @@ def extend_definition(blocks, spans, limit, occupied):
         )
         if list_item is not None:
             expected = list_item
+            right = len(text.rstrip())
+        elif (
+            block["type"] == "text" and not block.get("text_level")
+            and BULLET_START.match(text) and (bullets or tail.endswith(":"))
+        ):
+            bullets = True
             right = len(text.rstrip())
         elif tail.endswith((".", "!", "?")):
             break
@@ -933,7 +963,21 @@ def implicit_definitions(blocks, nodes, existing):
             ]
         anchor = prefix[0] if prefix else {"block_id": i, "start": left}
         if cue and left == 0 and not prefix:
-            prefix = definition_prefix(blocks, i, section["start_block"], occupied, clause)
+            continued = block.get("continuation_of")
+            if (
+                continued is not None and section["start_block"] < continued < i
+                and continued not in occupied
+            ):
+                prior = blocks[continued]["text"].rstrip()
+                prior_masked = INLINE_MATH.sub(lambda m: " " * len(m[0]), prior)
+                boundaries = list(SENTENCE.finditer(prior_masked))
+                start = boundaries[-1].end() if boundaries else 0
+                start += len(prior[start:]) - len(prior[start:].lstrip())
+                if start < len(prior):
+                    anchor = {"block_id": continued, "start": start}
+                    prefix = [{**anchor, "end": len(prior)}]
+            if not prefix:
+                prefix = definition_prefix(blocks, i, section["start_block"], occupied, clause)
         spans = prefix + [{"block_id": i, "start": left, "end": right}] + suffix
         if stop is None and not suffix:
             extend_definition(blocks, spans, exercises[section["id"]], occupied)

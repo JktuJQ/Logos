@@ -74,5 +74,5 @@ def repair_cross_page_text(records, middle_path: Path):
             tail = merge_para_with_text({"lines": deepcopy(lines[split:])})
             if head.strip() and tail.strip():
                 result[source] = {**result[source], "text": head}
-                result[destination] = {**result[destination], "text": tail}
+                result[destination] = {**result[destination], "text": tail, "continuation_of": source}
     return result
