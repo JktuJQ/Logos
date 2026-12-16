@@ -273,6 +273,12 @@ def detect_objects(blocks, structure, exercises=False):
     return objects
 
 
+NOTE_HEADING = re.compile(
+    r"^\s*(?P<label>у[ \t]*к[ \t]*а[ \t]*з[ \t]*а[ \t]*н[ \t]*и[ \t]*е|"
+    r"п[ \t]*о[ \t]*я[ \t]*с[ \t]*н[ \t]*е[ \t]*н[ \t]*и[ \t]*е)\s*(?:[.:]|$)",
+    re.I,
+)
+
 STOP = re.compile(
     r"^(?:Доказательство|Докажем|Покажем|Проверим|Действительно|В самом деле|"
     r"Пример[ы]?|Замечани[ея]|Заметим|Отметим|Поскольку|Таким образом|"
@@ -395,7 +401,7 @@ def decision(previous, block, seen_items):
     text = block["text"].strip()
     if block["type"] == "equation":
         return "join"
-    if STOP.match(text) or PROOF_HEADING.match(text) or PROOF_START.match(text):
+    if STOP.match(text) or NOTE_HEADING.match(text) or PROOF_HEADING.match(text) or PROOF_START.match(text):
         return "explicit_stop"
     if block.get("text_level") or re.match(r"^\d+\.\s+[А-ЯЁ]", text):
         return "heading"
@@ -945,7 +951,7 @@ def collect_proofs(blocks, nodes, statements):
                     break
                 start += len(part) - len(part.lstrip())
                 part = part.lstrip()
-            elif AFTER_PROOF.match(part):
+            elif AFTER_PROOF.match(part) or NOTE_HEADING.match(part):
                 break
             marker = PROOF_END.search(part)
             ocr_end = block["type"] == "equation" and OCR_PROOF_END.search(part)
@@ -1105,6 +1111,59 @@ def separate_series_definitions(blocks, examples, definitions):
             )
 
 
+def collect_notes(blocks, nodes, objects):
+    parents = section_ids(len(blocks), nodes, set(), blocks)
+    occupied = {span["block_id"] for obj in objects for span in obj["spans"]}
+    by_end = defaultdict(list)
+    for obj in objects:
+        if obj.get("stop_reason") != "possible_reference":
+            by_end[obj["spans"][-1]["block_id"]].append(obj)
+
+    notes = []
+    owner = None
+    current = None
+    for i, block in enumerate(blocks):
+        text = block.get("text", "").strip()
+        if i in occupied:
+            current = None
+            endings = by_end[i]
+            owner = max(
+                endings,
+                key=lambda obj: (obj["type"] == "proof", obj["spans"][-1]["end"]),
+                default=None,
+            )
+            continue
+        if block["type"] == "discarded" or not text:
+            continue
+        if owner is None or parents[i] != owner["parent_id"]:
+            current = owner = None
+            continue
+        heading = NOTE_HEADING.match(text) if block["type"] == "text" else None
+        if heading:
+            label = "".join(heading["label"].lower().split()).capitalize()
+            current = {
+                "id": f"{i}:note", "type": "hint" if label == "Указание" else "explanation",
+                "label": label, "parent_id": owner["parent_id"],
+                "note_of": owner.get("proof_of", owner["id"]),
+                "page_idx": block["page_idx"], "spans": [],
+                "boundary_status": "estimated", "stop_reason": "note_heading",
+            }
+            notes.append(current)
+        elif (
+            current is None
+            or block["type"] not in {"text", "equation"}
+            or EXERCISE_HEADING.match(text)
+            or decision(content(blocks[current["spans"][-1]["block_id"]]), block, False) != "join"
+        ):
+            current = owner = None
+            continue
+        current["spans"].append({"block_id": i, "start": 0, "end": len(block["text"].rstrip())})
+        current["end_page_idx"] = block["page_idx"]
+    for note in notes:
+        note["text"] = "\n".join(blocks[s["block_id"]]["text"][:s["end"]] for s in note["spans"])
+    return notes
+
+
 def extract_objects(
     blocks: list[Block],
     structure: dict[str, Any],
@@ -1119,6 +1178,7 @@ def extract_objects(
     separate_series_definitions(blocks, examples, definitions)
     objects += examples + definitions
     objects += collect_proofs(blocks, nodes, objects)
+    objects += collect_notes(blocks, nodes, objects)
     objects.sort(
         key=lambda obj: (obj["spans"][0]["block_id"], obj["spans"][0]["start"])
     )

@@ -56,7 +56,8 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
         {k: b[k] for k in ("id", "text", "type", "page_idx", "bbox") if k in b}
         for b in blocks
     ]
-    object_rows, proof_rows = [], []
+    object_rows, proof_rows, note_rows = [], [], []
+    rows_by_type = {"proof": proof_rows, "hint": note_rows, "explanation": note_rows}
     for obj in objects:
         row = {k: v for k, v in obj.items() if k != "spans"}
         display = presentation.get(obj["id"], {})
@@ -65,9 +66,11 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
         if obj["type"] == "definition" and not obj.get("title"):
             if display.get("title"):
                 row.update(title=display["title"], title_source=display["title_source"])
-        (proof_rows if obj["type"] == "proof" else object_rows).append(row)
+        rows_by_type.get(obj["type"], object_rows).append(row)
     proof_ids = {row["id"] for row in proof_rows}
-    object_spans = [span for span in spans if span["object_id"] not in proof_ids]
+    note_ids = {row["id"] for row in note_rows}
+    object_spans = [span for span in spans if span["object_id"] not in proof_ids | note_ids]
+    note_spans = [span for span in spans if span["object_id"] in note_ids]
     proof_spans = [span for span in spans if span["object_id"] in proof_ids]
     references = representation.get("references", {})
     resolved_references = [
@@ -77,7 +80,7 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
         )
         if row["status"] in {"resolved", "in_object"}
     ]
-    labels = ("Book", "Section", "MathObject", "Proof", "SourceBlock")
+    labels = ("Book", "Section", "MathObject", "Proof", "Note", "SourceBlock")
     query_db(
         [
             statement(
@@ -107,6 +110,7 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
                     ("SourceBlock", block_rows),
                     ("MathObject", object_rows),
                     ("Proof", proof_rows),
+                    ("Note", note_rows),
                 )
             ],
             statement(
@@ -133,6 +137,14 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
             ),
             statement(
                 """
+            MATCH (n:Note {book_id:$book})
+            MATCH (o:MathObject {book_id:$book,id:n.note_of})
+            CREATE (n)-[:ANNOTATES]->(o)
+        """,
+                book=book_id,
+            ),
+            statement(
+                """
             MATCH (o:MathObject {book_id:$book})
             MATCH (s:Section {book_id:$book,id:o.parent_id}) CREATE (s)-[:CONTAINS]->(o)
         """,
@@ -152,6 +164,7 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
                 for label, rows in (
                     ("MathObject", object_spans),
                     ("Proof", proof_spans),
+                    ("Note", note_spans),
                 )
             ],
             *[
@@ -178,7 +191,7 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
                 """
                 UNWIND $rows AS row
                 MATCH (o:Logos {book_id:$book,id:row.object_id})
-                WHERE o:MathObject OR o:Proof
+                WHERE o:MathObject OR o:Proof OR o:Note
                 MATCH (b:SourceBlock {book_id:$book,id:row.target_block_id,type:'equation'})
                 CREATE (o)-[r:REFERENCES_FORMULA]->(b)
                 SET r.number=row.number, r.source_block_id=row.source_block_id,

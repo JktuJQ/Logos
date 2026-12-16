@@ -108,7 +108,7 @@ def handler():
                     }
                 elif url.path == "/api/object":
                     object_id = parse_qs(url.query).get("id", [""])[0]
-                    rows, proofs, formulas = query_db(
+                    rows, attachments, formulas = query_db(
                         [
                             statement(
                                 """
@@ -123,7 +123,7 @@ def handler():
                             ),
                             statement(
                                 """
-                        MATCH (p:Proof {book_id:$book})-[:PROVES]->(:MathObject {book_id:$book,id:$id})
+                        MATCH (p:Logos {book_id:$book})-[:PROVES|ANNOTATES]->(:MathObject {book_id:$book,id:$id})
                         MATCH (p)-[r:HAS_SOURCE]->(b:SourceBlock)
                         WITH p,r,b ORDER BY r.position
                         RETURN properties(p), collect(b { .id, .page_idx, .type, .bbox, start:r.start, end:r.end })
@@ -133,7 +133,7 @@ def handler():
                             ),
                             statement(
                                 """
-                        MATCH (owner)-[:PROVES*0..1]->(:MathObject {book_id:$book,id:$id})
+                        MATCH (owner)-[:PROVES|ANNOTATES*0..1]->(:MathObject {book_id:$book,id:$id})
                         MATCH (owner)-[r:REFERENCES_FORMULA]->(b:SourceBlock {book_id:$book})
                         RETURN DISTINCT owner.id, b { .id, .page_idx, .text, .bbox, number:r.number } AS formula
                         ORDER BY formula.page_idx, formula.id
@@ -151,25 +151,23 @@ def handler():
                     if pdf.parent == BOOKS_DIR.resolve() and pdf.is_file():
                         add_pdf_positions(
                             pdf,
-                            [obj, *(proof for proof, _ in proofs)],
-                            [sources, *(evidence for _, evidence in proofs)],
+                            [obj, *(proof for proof, _ in attachments)],
+                            [sources, *(evidence for _, evidence in attachments)],
                         )
 
                     by_owner = {}
                     for owner, formula in formulas:
                         by_owner.setdefault(owner, []).append(formula)
+                    related = [
+                        {**attachment, "sources": evidence, "formulas": by_owner.get(attachment["id"], [])}
+                        for attachment, evidence in attachments
+                    ]
                     payload = {
                         **obj,
                         "sources": sources,
                         "formulas": by_owner.get(object_id, []),
-                        "proofs": [
-                            {
-                                **proof,
-                                "sources": evidence,
-                                "formulas": by_owner.get(proof["id"], []),
-                            }
-                            for proof, evidence in proofs
-                        ],
+                        "proofs": [item for item in related if item["type"] == "proof"],
+                        "notes": [item for item in related if item["type"] != "proof"],
                     }
                 else:
                     self.send_error(404)

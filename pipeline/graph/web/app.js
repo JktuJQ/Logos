@@ -55,12 +55,12 @@ async function show(id) {
     $('detail').replaceChildren(element('div', path.join(' / '), 'trail'),
       element('h2', title(obj)), statement, sourceLink);
     appendFormulas($('detail'), obj.formulas);
-    for (const proof of obj.proofs || []) {
+    for (const attachment of [...(obj.proofs || []), ...(obj.notes || [])]) {
       const details = element('details');
-      details.append(element('summary', proof.label),
-        element('div', proof.display_text || proof.text, 'proof-text'),
-        pdfLink(proof.page_idx, 'Доказательство в PDF', proof.pdf_center_y));
-      appendFormulas(details, proof.formulas);
+      details.append(element('summary', attachment.label),
+        element('div', attachment.display_text || attachment.text, 'proof-text'),
+        pdfLink(attachment.page_idx, attachment.label + ' в PDF', attachment.pdf_center_y));
+      appendFormulas(details, attachment.formulas);
       $('detail').append(details);
     }
     if (window.renderMathInElement) window.renderMathInElement($('detail'), {
