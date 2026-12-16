@@ -656,6 +656,53 @@ def definition_after_formula(blocks, i, limit):
     ]
 
 
+CONDITIONAL_CONTINUATION = re.compile(
+    r"^\s*(?:т\s*\.\s*е\s*\.|то есть|то\b)", re.I
+)
+CONDITION_START = re.compile(r"^\s*(?:[А-ЯЁ][а-яё-]+\.\s+)?если\b", re.I)
+
+
+def definition_prefix(blocks, index, section_start, occupied, clause):
+    if not LOWERCASE_CONTINUATION.match(clause):
+        return []
+    formulas = []
+    for i in range(index - 1, max(section_start, index - 5), -1):
+        block = blocks[i]
+        if i in occupied:
+            break
+        if block["type"] == "discarded":
+            continue
+        text = block.get("text", "").rstrip()
+        if not text:
+            break
+        if block["type"] == "equation":
+            formulas.append({"block_id": i, "start": 0, "end": len(text)})
+            continue
+        if (
+            block["type"] != "text"
+            or block.get("text_level")
+            or object_starts(text, False)
+            or STOP.match(text.lstrip())
+            or DEFINITION_CUE.search(text)
+            or text.endswith((".", "!", "?"))
+        ):
+            break
+        start = 0
+        if CONDITIONAL_CONTINUATION.match(clause):
+            if not CONDITION_START.match(text):
+                break
+        else:
+            if formulas and not content(blocks[formulas[0]["block_id"]]).endswith((",", ";", ":")):
+                break
+            masked = INLINE_MATH.sub(lambda m: " " * len(m[0]), text)
+            ends = list(SENTENCE.finditer(masked))
+            if ends:
+                end = ends[-1].end()
+                start = end + len(text[end:]) - len(text[end:].lstrip())
+        return [{"block_id": i, "start": start, "end": len(text)}, *reversed(formulas)]
+    return []
+
+
 def implicit_definitions(blocks, nodes, existing):
     sections = [node for node in nodes if node["type"] == "section"]
     occupied = {
@@ -745,11 +792,10 @@ def implicit_definitions(blocks, nodes, existing):
             else []
         )
         if (
-
             cue
             and left == 0
             and i >= section["start_block"] + 3
-            and re.match(r"^\s*(?:т\s*\.\s*е\s*\.|то есть|то\b)", clause, re.I)
+            and CONDITIONAL_CONTINUATION.match(clause)
             and blocks[i - 1]["type"] == "equation"
             and blocks[i - 2]["type"] == "text"
             and re.match(r"^\s*если\b", blocks[i - 2]["text"], re.I)
@@ -783,6 +829,9 @@ def implicit_definitions(blocks, nodes, existing):
                     "end": len(blocks[i - 1]["text"].rstrip()),
                 },
             ]
+        anchor = prefix[0] if prefix else {"block_id": i, "start": left}
+        if cue and left == 0 and not prefix:
+            prefix = definition_prefix(blocks, i, section["start_block"], occupied, clause)
         spans = prefix + [{"block_id": i, "start": left, "end": right}] + suffix
         if stop is None and not suffix:
             extend_definition(blocks, spans, exercises[section["id"]], occupied)
@@ -792,7 +841,7 @@ def implicit_definitions(blocks, nodes, existing):
             continue
         start = spans[0]
         obj = {
-            "id": f"{start['block_id']}:{start['start']}",
+            "id": f"{anchor['block_id']}:{anchor['start']}",
             "type": "definition",
             "label": "Определение",
             "parent_id": section["id"],
