@@ -63,6 +63,11 @@ AXIOM = re.compile(
     r"\s*\}?\s*\$|(?P<plain>\d+)[ \t]*[°º.]?))[ \t]*"
     r"а[ \t]*к[ \t]*с[ \t]*и[ \t]*о[ \t]*м[ \t]*а[ \t]+(?P<title>[^.!?:\n]{1,100})(?=[.:])"
 )
+NAMED_THEOREM = re.compile(
+    r"(?im)^[ \t]*(?P<number>\d+(?:[ \t]*\.[ \t]*\d+)+)[ \t]*\.[ \t]*"
+    r"(?P<title>(?:критерий|признак|принцип|закон|правило|формула)"
+    r"[ \t]+[^.!?:\n]{1,100})[.:][ \t]*(?=\S)"
+)
 TITLE = re.compile(r"^[^\S\n]*\(([^()\n]{1,160})\)")
 
 
@@ -83,6 +88,11 @@ def object_starts(text, exercises):
             starts.setdefault(
                 offset, (offset, kind, None, label, match["title"].strip())
             )
+    for match in NAMED_THEOREM.finditer(text):
+        number = re.sub(r"\s+", "", match["number"])
+        starts.setdefault(
+            match.start("number"), (match.start("number"), "theorem", number, "Теорема", match["title"].strip())
+        )
     for match in AXIOM.finditer(text):
         number = match["latex"] or match["plain"]
         offset = match.start("marker")
@@ -395,7 +405,7 @@ def list_continues(blocks, start, limit, starts, expected):
 
 
 def opening_list(text):
-    heading = LABEL.match(text) or PREFIXED_LABEL.match(text) or NAMED_LABEL.match(text)
+    heading = LABEL.match(text) or PREFIXED_LABEL.match(text) or NAMED_LABEL.match(text) or NAMED_THEOREM.match(text)
     if heading is None:
         return None
     tail = text[heading.end() :]
@@ -544,8 +554,15 @@ def assemble(blocks, nodes, objects):
                     expected = list_item
                     last_item = len(spans) + 1
                     reason = "join"
-                elif expected is not None and LIST_ITEM.match(text):
-                    reason = "list_restart"
+                elif expected is not None and (item := LIST_ITEM.match(text)):
+                    if (
+                        expected[1] == "number"
+                        and item_key(item)[:2] == (1, "letter")
+                        and re.search(r"\b(?:что|[uи][mт][oо])[:,]?\s*$", previous_prose, re.I)
+                    ):
+                        reason = "join"
+                    else:
+                        reason = "list_restart"
                 else:
                     reason = decision(previous, block, seen_items)
                     if (
