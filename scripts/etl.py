@@ -21,7 +21,19 @@ def ensure_neo4j() -> None:
         if URL.rstrip("/") != "http://127.0.0.1:7474":
             raise
         _ = run(
-            ["docker", "compose", "up", "-d", "--wait"], cwd=PROJECT_ROOT, check=True
+            [
+                "docker",
+                "compose",
+                "--project-directory",
+                str(PROJECT_ROOT),
+                "-f",
+                "pipeline/graph/neo4j.compose.yaml",
+                "up",
+                "-d",
+                "--wait",
+            ],
+            cwd=PROJECT_ROOT,
+            check=True,
         )
         query_db([statement("RETURN 1")])
 

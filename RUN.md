@@ -35,7 +35,7 @@ includes the source blocks needed to trace objects back to the PDF.
 ## Load and view
 
 ```sh
-docker compose up -d --wait
+docker compose --project-directory . -f pipeline/graph/neo4j.compose.yaml up -d --wait
 uv run python -m scripts.graph.load_graph zorich1
 uv run python -m scripts.graph.viewer
 ```

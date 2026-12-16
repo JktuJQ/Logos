@@ -12,6 +12,5 @@ build/
 *.egg-info/
 
 # Data
-data/books/
 data/semantic/
 data/preview/
