@@ -991,7 +991,7 @@ def collect_proofs(blocks, nodes, statements):
 
 
 EXAMPLE_SERIES = re.compile(
-    r"^\s*(?:(?P<number>\d+(?:\.\d+)*)\.\s*)?п[ \t]*р[ \t]*и[ \t]*м[ \t]*е[ \t]*р[ \t]*ы\s*[.:]?\s*$",
+    r"^\s*(?:(?P<number>\d+(?:\.\d+)*)\.\s*)?п[ \t]*р[ \t]*и[ \t]*м[ \t]*е[ \t]*р[ \t]*ы\b[ \t]*[.:]?[ \t]*",
     re.I,
 )
 EXERCISE_HEADING = re.compile(r"^(?:\d+(?:\.\d+)*\.\s*)?(?:упражнени[ея]|задач[аи])\b", re.I)
@@ -1005,12 +1005,19 @@ def example_series(blocks, nodes, existing):
         parent = parents[i]
         if parent is None or block["type"] != "text":
             continue
-        heading = EXAMPLE_SERIES.fullmatch(block.get("text", ""))
+        heading_text = block.get("text", "").rstrip()
+        heading = EXAMPLE_SERIES.match(heading_text)
         if heading is None:
             continue
         pending = []
         items = []
         expected = None
+        tail = heading_text[heading.end():].lstrip()
+        if tail:
+            expected = next_list_item(tail, ":", None)
+            if expected is None:
+                continue
+            items.append([{"block_id": i, "start": 0, "end": len(heading_text)}])
         limit = nodes[parent]["end_block_exclusive"]
         for j in range(i + 1, min(limit, i + 48)):
             part = blocks[j]
