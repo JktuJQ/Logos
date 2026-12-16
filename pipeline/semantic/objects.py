@@ -990,6 +990,114 @@ def collect_proofs(blocks, nodes, statements):
     return proofs
 
 
+EXAMPLE_SERIES = re.compile(
+    r"^\s*(?:(?P<number>\d+(?:\.\d+)*)\.\s*)?п[ \t]*р[ \t]*и[ \t]*м[ \t]*е[ \t]*р[ \t]*ы\s*[.:]?\s*$",
+    re.I,
+)
+EXERCISE_HEADING = re.compile(r"^(?:\d+(?:\.\d+)*\.\s*)?(?:упражнени[ея]|задач[аи])\b", re.I)
+
+
+def example_series(blocks, nodes, existing):
+    parents = section_ids(len(blocks), nodes, set(), blocks)
+    starts = {obj["spans"][0]["block_id"] for obj in existing}
+    examples = []
+    for i, block in enumerate(blocks):
+        parent = parents[i]
+        if parent is None or block["type"] != "text":
+            continue
+        heading = EXAMPLE_SERIES.fullmatch(block.get("text", ""))
+        if heading is None:
+            continue
+        pending = []
+        items = []
+        expected = None
+        limit = nodes[parent]["end_block_exclusive"]
+        for j in range(i + 1, min(limit, i + 48)):
+            part = blocks[j]
+            text = part.get("text", "").rstrip()
+            if part["type"] == "discarded" or not text:
+                continue
+            if (
+                parents[j] != parent or j in starts or part.get("text_level")
+                or part["type"] not in {"text", "equation"}
+                or (part["type"] == "text" and (
+                    EXERCISE_HEADING.match(text.lstrip()) or STOP.match(text.lstrip())
+                ))
+            ):
+                break
+            span = {"block_id": j, "start": 0, "end": len(text)}
+            marker = LIST_ITEM.match(text) if part["type"] == "text" else None
+            if marker:
+                key = item_key(marker)
+                if key != (expected or (1, key[1], key[2])):
+                    break
+                if items:
+                    items[-1].extend(pending)
+                pending = []
+                items.append([span])
+                expected = (key[0] + 1, key[1], key[2])
+            elif not items or len(pending) >= 8:
+                break
+            else:
+                pending.append(span)
+        if len(items) < 2:
+            continue
+        # A following numbered item confirms the full extent of its predecessor.
+        # The last item uses the usual statement-boundary rules.
+        for position, spans in enumerate(items, 1):
+            first = spans[0]["block_id"]
+            series = heading["number"]
+            label = f"Пример {series} ({position})" if series else f"Пример {position}"
+            obj = {
+                "id": f"{first}:example", "type": "example", "label": label,
+                "parent_id": parent, "page_idx": blocks[first]["page_idx"],
+                "spans": spans, "title": None,
+            }
+            if position == len(items):
+                for span in pending:
+                    previous = content(blocks[spans[-1]["block_id"]])
+                    if decision(previous, blocks[span["block_id"]], False) != "join":
+                        break
+                    spans.append(span)
+            obj.update(
+                end_page_idx=blocks[spans[-1]["block_id"]]["page_idx"],
+                text="\n".join(blocks[s["block_id"]]["text"][:s["end"]] for s in spans),
+                boundary_status="estimated",
+                stop_reason="example_series",
+            )
+            examples.append(obj)
+    return examples
+
+
+def separate_series_definitions(blocks, examples, definitions):
+    by_block = defaultdict(list)
+    for definition in definitions:
+        for span in definition["spans"]:
+            by_block[span["block_id"]].append((span["start"], span["end"]))
+    for example in examples:
+        spans = []
+        for span in example["spans"]:
+            block = blocks[span["block_id"]]
+            left, right = span["start"], span["end"]
+            for start, end in sorted(by_block[span["block_id"]]):
+                if start >= right:
+                    break
+                if left < start and block["text"][left:start].strip():
+                    spans.append({**span, "start": left, "end": start})
+                left = max(left, end)
+            if left < right and block["text"][left:right].strip():
+                spans.append({**span, "start": left})
+        if spans:
+            example.update(
+                spans=spans,
+                page_idx=blocks[spans[0]["block_id"]]["page_idx"],
+                end_page_idx=blocks[spans[-1]["block_id"]]["page_idx"],
+                text="\n".join(
+                    blocks[s["block_id"]]["text"][s["start"]:s["end"]] for s in spans
+                ),
+            )
+
+
 def extract_objects(
     blocks: list[Block],
     structure: dict[str, Any],
@@ -999,7 +1107,10 @@ def extract_objects(
     candidates = detect_objects(blocks, structure, exercises=exercises)
     nodes = structure["nodes"]
     objects = assemble(blocks, nodes, candidates)
-    objects += implicit_definitions(blocks, nodes, objects)
+    examples = example_series(blocks, nodes, candidates)
+    definitions = implicit_definitions(blocks, nodes, objects)
+    separate_series_definitions(blocks, examples, definitions)
+    objects += examples + definitions
     objects += collect_proofs(blocks, nodes, objects)
     objects.sort(
         key=lambda obj: (obj["spans"][0]["block_id"], obj["spans"][0]["start"])
