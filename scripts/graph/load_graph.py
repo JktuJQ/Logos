@@ -1,23 +1,19 @@
 import argparse
-from pathlib import Path
 from typing import cast
 
 from paths import SEMANTIC_DIR
 from pipeline.graph.load_graph import load_graph
+from scripts._book import book_id
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Load a processed book into Neo4j")
-    _ = parser.add_argument("book", help="Book directory name in data/semantic/")
+    _ = parser.add_argument("book", type=book_id, help="Book ID, such as zorich1")
     _ = parser.add_argument("--title", help="Title displayed in the graph")
     args = parser.parse_args()
     book = cast(str, args.book)
     directory = (SEMANTIC_DIR / book).resolve()
-    if (
-        Path(book).name != book
-        or directory.parent != SEMANTIC_DIR.resolve()
-        or not directory.is_dir()
-    ):
+    if directory.parent != SEMANTIC_DIR.resolve() or not directory.is_dir():
         parser.error("Specify a book directory from data/semantic/")
     try:
         load_graph(directory, book, cast(str | None, args.title) or book)

@@ -5,11 +5,12 @@ from typing import Literal, cast
 
 from paths import BOOKS_DIR, OCR_DIR
 from pipeline.ocr.mineru import extract_pdf
+from scripts._book import book_id
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    _ = parser.add_argument("book", help="PDF filename in data/books/")
+    _ = parser.add_argument("book", type=book_id, help="Book ID, such as zorich1")
     _ = parser.add_argument("--mode", choices=("auto", "txt", "ocr"), default="auto")
     _ = parser.add_argument("--lang", default="east_slavic")
     _ = parser.add_argument("--device", help="cpu or cuda")
@@ -22,7 +23,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    book = Path(cast(str, args.book))
+    book = Path(f"{args.book}.pdf")
     pdf = (BOOKS_DIR / book).resolve()
     if book.name != str(book) or pdf.parent != BOOKS_DIR.resolve():
         parser.error("Specify a PDF filename from data/books/")
