@@ -332,7 +332,7 @@ def proof_offset(text):
 
 
 LIST_INTRO = re.compile(
-    r"(?::|\b(?:[тt][оo][гg][дd][аa]?|имеем|получаем|следующее|(?:выполняются|справедливы|верны)\s+"
+    r"(?::|\b(?:[тt][оo]г[дd][аa]|имеем|получаем|следующее|(?:выполняются|справедливы|верны)\s+"
     r"следующие\s+(?:условия|утверждения|свойства|случаи|пункты))\b[.!]?)\s*$",
     re.I,
 )
@@ -531,6 +531,15 @@ def assemble(blocks, nodes, objects):
                     and not STOP.match(text) and not NOTE_HEADING.match(text)
                     else None
                 )
+                if (
+                    list_item is None and expected is None
+                    and block["type"] == "text" and not block.get("text_level")
+                    and LIST_ITEM.match(text)
+                    and not previous_prose.endswith((".", "!", "?"))
+                    and (candidate := next_list_item(text, ":", None))
+                    and (candidate[0] > 2 or list_continues(blocks, i + 1, limit, starts, candidate))
+                ):
+                    list_item = candidate
                 if list_item is not None:
                     expected = list_item
                     last_item = len(spans) + 1
