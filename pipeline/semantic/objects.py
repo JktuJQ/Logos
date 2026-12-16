@@ -485,6 +485,7 @@ def assemble(blocks, nodes, objects):
             reason = "next_object"
         else:
             previous = initial.strip()
+            previous_prose = previous
             seen_items = bool(ITEM.search(initial))
             expected = opening_list(initial)
             last_item = len(spans)
@@ -521,6 +522,13 @@ def assemble(blocks, nodes, objects):
                 else:
                     reason = decision(previous, block, seen_items)
                     if (
+                        reason == "sentence_end"
+                        and blocks[spans[-1]["block_id"]]["type"] == "equation"
+                        and not previous_prose.endswith((".", "!", "?"))
+                        and LOWERCASE_CONTINUATION.match(text)
+                    ):
+                        reason = "join"
+                    if (
                         reason in {"sentence_end", "uncertain"}
                         and expected is not None
                         and list_continues(blocks, i, limit, starts, expected)
@@ -537,6 +545,8 @@ def assemble(blocks, nodes, objects):
                     reason = "explicit_stop"
                     break
                 previous = content(block)
+                if block["type"] == "text":
+                    previous_prose = previous
                 seen_items = seen_items or bool(ITEM.search(previous))
             else:
                 reason = "section_end"
@@ -688,14 +698,7 @@ def definition_prefix(blocks, index, section_start, occupied, clause):
         ):
             break
         start = 0
-        if CONDITIONAL_CONTINUATION.match(clause):
-            if not CONDITION_START.match(text):
-                break
-        else:
-            if formulas:
-                formula = content(blocks[formulas[0]["block_id"]])
-                if not (formula.endswith((",", ";", ":")) or DEFINING_FORMULA.search(formula)):
-                    break
+        if not CONDITION_START.match(text):
             masked = INLINE_MATH.sub(lambda m: " " * len(m[0]), text)
             ends = list(SENTENCE.finditer(masked))
             if ends:
