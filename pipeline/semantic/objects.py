@@ -643,7 +643,7 @@ DEFINITION_CUE = re.compile(
     r"\s+(?:[а-яё][а-яё-]{2,}|[«„“\"]|\$(?!\$))",
     re.I,
 )
-SENTENCE = re.compile(r"(?<!\d)[.!?](?=\s|[А-ЯЁ]|$)")
+SENTENCE = re.compile(r"(?<!\d)(?:[!?]|(?<!(?i:[рp]и[сc]))\.)(?=\s|[А-ЯЁ]|$)")
 LOWERCASE_CONTINUATION = re.compile(r"^\s*[а-яё]+\b")
 
 

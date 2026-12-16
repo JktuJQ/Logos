@@ -11,6 +11,7 @@ from paths import BOOKS_DIR, PREVIEW_DIR, SEMANTIC_DIR
 from scripts._book import book_id
 
 COLORS = {
+    "figure": (0.36, 0.29, 0.50),
     "remark": (0.38, 0.26, 0.58),
     "solution": (0.25, 0.39, 0.22),
     "hint": (0.50, 0.32, 0.08),

@@ -44,8 +44,13 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
             raise ValueError(f"Unknown section for {obj['id']}")
         parts = []
         for position, span in enumerate(obj["spans"]):
-            text = blocks_by_id[span["block_id"]]["text"]
-            if not 0 <= span["start"] < span["end"] <= len(text):
+            source = blocks_by_id[span["block_id"]]
+            text = source.get("text", "")
+            image_span = (
+                obj["type"] == "figure" and source["type"] == "image"
+                and span["start"] == span["end"] == 0
+            )
+            if not image_span and not 0 <= span["start"] < span["end"] <= len(text):
                 raise ValueError(f"Invalid source span for {obj['id']}")
             parts.append(text[span["start"] : span["end"]])
             spans.append({**span, "object_id": obj["id"], "position": position})
@@ -82,6 +87,9 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
             "formulas", representation.get("formula_references", [])
         )
         if row["status"] in {"resolved", "in_object"}
+    ]
+    figure_references = [
+        row for row in references.get("figures", []) if row["status"] == "resolved"
     ]
     labels = ("Book", "Section", "MathObject", "Proof", "Note", "SourceBlock")
     query_db(
@@ -178,6 +186,26 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
                     ("Note", note_spans),
                 )
             ],
+            statement(
+                "MATCH (f:MathObject {book_id:$book,type:'figure'}) SET f:Figure",
+                book=book_id,
+            ),
+            statement(
+                """
+                UNWIND $rows AS row
+                MATCH (b:SourceBlock {book_id:$book,id:row.source_block_id})
+                MATCH (f:Figure {book_id:$book,id:row.target_id})
+                CREATE (b)-[:REFERENCES_FIGURE {start:row.start,end:row.end,text:row.text}]->(f)
+                WITH row, f
+                UNWIND row.object_ids AS id
+                MATCH (o:Logos {book_id:$book,id:id})
+                WHERE o:MathObject OR o:Proof OR o:Note
+                CREATE (o)-[:REFERENCES_FIGURE {source_block_id:row.source_block_id,
+                    start:row.start,end:row.end,text:row.text}]->(f)
+                """,
+                book=book_id,
+                rows=figure_references,
+            ),
             *[
                 statement(
                     f"""
