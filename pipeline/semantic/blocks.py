@@ -23,25 +23,25 @@ MATH = re.compile(r"(\$\$[\s\S]*?\$\$|(?<!\\)\$(?!\$)[^\n$]+?(?<!\\)\$)")
 WORD = re.compile(r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)*")
 PROSE_TOKEN = re.compile(r"(?<!\w)[^\W\d_]+(?:-[^\W\d_]+)*(?!\w)")
 MIXED_WORD = re.compile(r"(?<![\w-])[а-яёА-ЯЁa-zA-Z]+(?![\w-])")
-MIXED_BREAK = re.compile(r"(?<![\w-])([а-яёА-ЯЁ]{2,})-\s+([a-zA-Z]{1,5})(?![\w-])")
+MIXED_BREAK = re.compile(
+    r"(?<![\w-])(?:([а-яёА-ЯЁ]{2,})-\s+([a-zA-Z0]{1,8})"
+    r"|([a-zA-Z0]{1,8})-\s+([а-яёА-ЯЁ]{2,}))(?![\w-])"
+)
 LATIN = re.compile(r"[a-z]", re.I | re.ASCII)
 CYRILLIC = re.compile(r"[а-яё]", re.I)
 MORPH = pymorphy3.MorphAnalyzer()
 OCR_LETTERS = {
     "a": "а", "b": "вь", "c": "с", "d": "д", "e": "е", "g": "д",
     "h": "н", "i": "и", "k": "к", "l": "л", "m": "мт", "n": "пн",
-    "o": "о", "p": "р", "r": "г", "s": "з", "t": "т", "u": "иц",
-    "v": "в", "x": "х", "y": "у", "z": "з",
+    "o": "о", "p": "р", "r": "г", "s": "зг", "t": "т", "u": "иц",
+    "v": "в", "x": "х", "y": "у", "z": "з", "0": "о",
 }
 
 
 def cyrillic_candidates(token: str) -> set[str]:
-    token = token.lower()
-    if len(LATIN.findall(token)) > 5:
-        return set()
     letters = [
-        OCR_LETTERS.get(char, "") if LATIN.fullmatch(char) else char
-        for char in token
+        char if CYRILLIC.fullmatch(char) else OCR_LETTERS.get(char, "")
+        for char in token.lower()
     ]
     return {"".join(parts) for parts in product(*letters)}
 
@@ -51,20 +51,28 @@ def repair_mixed_text(text: str, vocabulary: set[str]) -> str:
         return word in vocabulary or MORPH.word_is_known(word)
 
     def repair_break(match: re.Match[str]) -> str:
-        left, right = match.groups()
-        endings = cyrillic_candidates(right)
-        if right.lower() == "mu":
-            endings.add("ти")
-        words = {ending for ending in endings if known(left.lower() + ending)}
+        left, latin_end, latin_start, right = match.groups()
+        if left is not None:
+            endings = cyrillic_candidates(latin_end)
+            if latin_end.lower() == "mu":
+                endings.add("ти")
+            pairs = [(left, ending) for ending in endings]
+        else:
+            pairs = [
+                (start.capitalize() if latin_start[0].isupper() else start, right)
+                for start in cyrillic_candidates(latin_start)
+            ]
+        words = {start + end for start, end in pairs if known((start + end).lower())}
         if len(words) != 1:
             return match[0]
-        if any(known(left.lower() + "-" + ending) for ending in endings):
+        if any(known(f"{start}-{end}".lower()) for start, end in pairs):
             return match[0]
-        return left + next(iter(words))
+        return next(iter(words))
 
     def repair_word(match: re.Match[str]) -> str:
         word = match[0]
-        if len(word) < 4 or not LATIN.search(word) or not CYRILLIC.search(word):
+        latin_count = len(LATIN.findall(word))
+        if len(word) < 4 or not 1 <= latin_count <= 5 or not CYRILLIC.search(word):
             return word
         candidates = {candidate for candidate in cyrillic_candidates(word) if known(candidate)}
         if len(candidates) != 1:
