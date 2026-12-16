@@ -42,6 +42,28 @@ uv run python -m scripts.graph.viewer
 
 Open the [Logos viewer](http://127.0.0.1:8765/) or [Neo4j Browser](http://127.0.0.1:7474/browser/).
 
+## Graph RAG comparison
+
+Start Neo4j as above, load the algebra book, and start Ollama with Qwen 3 0.6B:
+
+```sh
+uv run python -m scripts.graph.load_graph sidorovAlgebra
+ollama pull qwen3:0.6b
+uv run python -m scripts.rag.content
+```
+
+The comparison reads questions from `data/tasks.json` and runs them in order,
+first through Qwen directly and then with retrieved graph passages. Retrieval
+uses lightweight Russian word-prefix rules over math-object titles and text,
+then includes linked proofs for proof questions and source pages; it does not
+ask the model to generate Cypher. Pass `--question "..."` to compare a custom
+question, repeating the option for multiple questions, or use `--tasks-file` to
+choose another JSON file. To override defaults, set `OLLAMA_MODEL`,
+`NEO4J_URI`, `NEO4J_DATABASE`, and optionally `RAG_BOOK_ID`. Neo4j uses no
+authentication by default, matching the repository Compose configuration; set
+both `NEO4J_USER` and `NEO4J_PASSWORD` when connecting to an authenticated
+instance.
+
 ## PDF previews
 
 ```sh
