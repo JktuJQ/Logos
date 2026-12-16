@@ -316,11 +316,20 @@ CONTINUE = re.compile(
 )
 ITEM = re.compile(r"(?:^|\s)([a-hа-вьс])\)", re.I)
 LIST_ITEM = re.compile(
-    r"(?im)^[ \t]*(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])(?P<style>\),?|\.)[ \t]+(?=\S)"
+    r"(?im)^[ \t]*(?:[(]?[ \t]*(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])"
+    r"(?P<style>\),?|\.|[°º])|(?P<circled>[①-⑳❶-❿]))[ \t]+(?=\S)"
 )
 INLINE_LIST_ITEM = re.compile(
-    r"(?i)(?<=[.;:,])[ \t]+(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])"
+    r"(?i)(?<=[.;:,])[ \t]+[(]?[ \t]*(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])"
     r"(?P<style>\),?)[ \t]+(?=\S)"
+)
+LATEX_LIST_ITEM = re.compile(
+    r"^[ \t]*\$[ \t]*(?:"
+    r"(?P<degree>\d{1,3})[ \t]*\^[ \t]*(?:\{[ \t]*)?\\(?:circ|degree)(?![a-z])[ \t]*\}?"
+    r"|\\(?:textcircled|circled)[ \t]*\{[ \t]*(?P<circle>\d{1,3})[ \t]*\}"
+    r"|\\(?:circ|bigcirc)[ \t]+(?P<after_circle>\d{1,3})"
+    r"|\(?[ \t]*(?P<ordinal>\d{1,3})[ \t]*(?P<style>[.)]))[ \t]*\$"
+    r"(?:[ \t]*\))?[ \t]+(?=\S)"
 )
 PRIMED_LIST_ITEM = re.compile(
     r"^\s*(?:\$\s*(?P<latex>\d{1,3})\s*\^\s*\{?\s*\\prime\s*\}?\s*\$\s*\)?"
@@ -359,9 +368,20 @@ LIST_INTRO = re.compile(
 )
 
 
+def list_head(text):
+    return LIST_ITEM.match(text) or LATEX_LIST_ITEM.match(text)
+
+
 def item_key(match):
-    ordinal = match["ordinal"].lower()
-    punctuation = match["style"].rstrip(",")
+    groups = match.groupdict()
+    if circled := groups.get("circled"):
+        base = "①" if "①" <= circled <= "⑳" else "❶"
+        return ord(circled) - ord(base) + 1, "number", "°"
+    circle = groups.get("degree") or groups.get("circle") or groups.get("after_circle")
+    if circle:
+        return int(circle), "number", "°"
+    ordinal = groups["ordinal"].lower()
+    punctuation = groups["style"].rstrip(",").replace("º", "°")
     if ordinal.isdecimal():
         return int(ordinal), "number", punctuation
     return LETTER_ORDINALS[ordinal], "letter", punctuation
@@ -374,15 +394,15 @@ def next_list_item(text, previous, expected):
         if number == expected[0] - 1:
             return expected
     masked = INLINE_MATH.sub(lambda m: "\ufffc" * len(m[0]), text)
-    items = sorted(
-        [*LIST_ITEM.finditer(masked), *INLINE_LIST_ITEM.finditer(masked)],
-        key=lambda item: item.start("ordinal"),
-    )
+    items = [*LIST_ITEM.finditer(masked), *INLINE_LIST_ITEM.finditer(masked)]
+    if latex := LATEX_LIST_ITEM.match(text):
+        items.append(latex)
+    items.sort(key=lambda item: item.start())
     if not items:
         return None
     number, family, punctuation = item_key(items[0])
     if expected is None:
-        intro = text[:items[0].start("ordinal")].rstrip() or previous
+        intro = text[:items[0].start()].rstrip() or previous
         if number != 1 or not LIST_INTRO.search(intro):
             return None
     elif expected != (number, family, punctuation):
@@ -394,7 +414,7 @@ def next_list_item(text, previous, expected):
     return number + 1, family, punctuation
 
 
-def list_continues(blocks, start, limit, starts, expected):
+def list_continues(blocks, start, limit, starts, expected, *, nested=False):
     """Look past a few continuation blocks for the next item in an open list."""
     for i in range(start, min(limit, start + 4)):
         block = blocks[i]
@@ -409,7 +429,9 @@ def list_continues(blocks, start, limit, starts, expected):
             break
         if next_list_item(text, "", expected) is not None:
             return True
-        if LIST_ITEM.match(text):
+        if marker := list_head(text):
+            if nested and item_key(marker)[1] == "letter":
+                continue
             break
         if not (
             text[0].islower()
@@ -570,20 +592,33 @@ def assemble(blocks, nodes, objects):
                 if (
                     list_item is None and expected is None
                     and block["type"] == "text" and not block.get("text_level")
-                    and LIST_ITEM.match(text)
+                    and list_head(text)
                     and (candidate := next_list_item(text, ":", None))
                     and (candidate[0] > 2 or list_continues(blocks, i + 1, limit, starts, candidate))
                 ):
                     list_item = candidate
+                if (
+                    list_item is None and expected is None
+                    and block["type"] == "text" and not block.get("text_level")
+                    and previous_prose.endswith((";", ","))
+                    and (marker := LATEX_LIST_ITEM.match(text))
+                    and (key := item_key(marker))[0] > 1
+                ):
+                    following = (key[0] + 1, key[1], key[2])
+                    if list_continues(blocks, i + 1, limit, starts, following):
+                        list_item = following
                 if list_item is not None:
                     expected = list_item
                     last_item = len(spans) + 1
                     reason = "join"
-                elif expected is not None and (item := LIST_ITEM.match(text)):
+                elif expected is not None and (item := list_head(text)):
                     if (
                         expected[1] == "number"
                         and item_key(item)[:2] == (1, "letter")
-                        and re.search(r"\b(?:что|[uи][mт][oо])[:,]?\s*$", previous_prose, re.I)
+                        and (
+                            re.search(r"\b(?:что|[uи][mт][oо])[:,]?\s*$", previous_prose, re.I)
+                            or list_continues(blocks, i + 1, limit, starts, expected, nested=True)
+                        )
                     ):
                         reason = "join"
                     else:
@@ -1221,7 +1256,7 @@ def example_series(blocks, nodes, existing):
             ):
                 break
             span = {"block_id": j, "start": 0, "end": len(text)}
-            marker = LIST_ITEM.match(text) if part["type"] == "text" else None
+            marker = list_head(text) if part["type"] == "text" else None
             if marker:
                 key = item_key(marker)
                 if key != (expected or (1, key[1], key[2])):
