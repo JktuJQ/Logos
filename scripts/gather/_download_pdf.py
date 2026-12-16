@@ -8,7 +8,7 @@ from urllib.request import urlopen
 from paths import BOOKS_DIR
 
 
-def download_pdf(url: str, filename: str, expected_sha256: str) -> None:
+def download_pdf(url: str, filename: str, expected_sha256: str | None = None) -> None:
     BOOKS_DIR.mkdir(parents=True, exist_ok=True)
     destination = BOOKS_DIR / filename
     with NamedTemporaryFile(dir=BOOKS_DIR, delete=False) as temporary:
@@ -22,7 +22,7 @@ def download_pdf(url: str, filename: str, expected_sha256: str) -> None:
                 if downloaded.read(5) != b"%PDF-":
                     raise ValueError(f"Expected a PDF from {url}")
                 _ = downloaded.seek(0)
-                if (
+                if expected_sha256 is not None and (
                     hashlib.file_digest(downloaded, "sha256").hexdigest()
                     != expected_sha256
                 ):
