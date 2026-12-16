@@ -66,7 +66,10 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
         if obj["type"] == "definition" and not obj.get("title"):
             if display.get("title"):
                 row.update(title=display["title"], title_source=display["title_source"])
-        rows_by_type.get(obj["type"], object_rows).append(row)
+        if obj.get("solution_of"):
+            note_rows.append(row)
+        else:
+            rows_by_type.get(obj["type"], object_rows).append(row)
     proof_ids = {row["id"] for row in proof_rows}
     note_ids = {row["id"] for row in note_rows}
     object_spans = [span for span in spans if span["object_id"] not in proof_ids | note_ids]
@@ -140,6 +143,14 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
             MATCH (n:Note {book_id:$book})
             MATCH (o:MathObject {book_id:$book,id:n.note_of})
             CREATE (n)-[:ANNOTATES]->(o)
+        """,
+                book=book_id,
+            ),
+            statement(
+                """
+            MATCH (n:Note {book_id:$book})
+            MATCH (o:MathObject {book_id:$book,id:n.solution_of,type:'exercise'})
+            CREATE (n)-[:SOLVES]->(o)
         """,
                 book=book_id,
             ),

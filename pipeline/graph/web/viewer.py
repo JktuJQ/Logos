@@ -123,7 +123,7 @@ def handler():
                             ),
                             statement(
                                 """
-                        MATCH (p:Logos {book_id:$book})-[:PROVES|ANNOTATES]->(:MathObject {book_id:$book,id:$id})
+                        MATCH (p:Logos {book_id:$book})-[:PROVES|ANNOTATES|SOLVES]->(:MathObject {book_id:$book,id:$id})
                         MATCH (p)-[r:HAS_SOURCE]->(b:SourceBlock)
                         WITH p,r,b ORDER BY r.position
                         RETURN properties(p), collect(b { .id, .page_idx, .type, .bbox, start:r.start, end:r.end })
@@ -133,7 +133,7 @@ def handler():
                             ),
                             statement(
                                 """
-                        MATCH (owner)-[:PROVES|ANNOTATES*0..1]->(:MathObject {book_id:$book,id:$id})
+                        MATCH (owner)-[:PROVES|ANNOTATES|SOLVES*0..1]->(:MathObject {book_id:$book,id:$id})
                         MATCH (owner)-[r:REFERENCES_FORMULA]->(b:SourceBlock {book_id:$book})
                         RETURN DISTINCT owner.id, b { .id, .page_idx, .text, .bbox, number:r.number } AS formula
                         ORDER BY formula.page_idx, formula.id

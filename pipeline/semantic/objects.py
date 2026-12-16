@@ -7,6 +7,9 @@ from .blocks import Block
 
 
 LABELS = {
+    "упражнение": ("exercise", "Упражнение"),
+    "замечание": ("remark", "Замечание"),
+    "решение": ("solution", "Решение"),
     "пример": ("example", "Пример"),
     "аксиома": ("axiom", "Аксиома"),
     "определение": ("definition", "Определение"),
@@ -81,6 +84,9 @@ def object_starts(text, exercises):
         )
         title = TITLE.match(text[match.end() :])
         starts[offset] = (offset, kind, number, label, title[1] if title else None)
+    for match in re.finditer(r"(?im)(?<=[.!?])[ \t]+(?P<label>решение)[ \t]*[.:]", text):
+        offset = match.start("label")
+        starts.setdefault(offset, (offset, "solution", None, "Решение", None))
     for pattern in (PREFIXED_LABEL, NAMED_LABEL):
         for match in pattern.finditer(text):
             kind, label = LABELS[match["label"].lower()]
@@ -124,8 +130,8 @@ def increasing_exercises(candidates):
     endpoints = []
     previous = {}
     for block_id, starts in candidates.items():
-        for offset, kind, number, _, _ in starts:
-            if kind != "exercise":
+        for offset, kind, number, label, _ in starts:
+            if kind != "exercise" or label != "Задача":
                 continue
             value = tuple(map(int, number.split(".")))
             position = bisect_left(ordered, value)
@@ -152,8 +158,8 @@ def latex_exercises(blocks, parents, candidates, accepted):
     anchors = sorted(
         ((block_id, offset), tuple(map(int, number.split("."))))
         for block_id, starts in candidates.items()
-        for offset, kind, number, _, _ in starts
-        if kind == "exercise" and (block_id, offset) in accepted
+        for offset, kind, number, label, _ in starts
+        if kind == "exercise" and label == "Задача" and (block_id, offset) in accepted
     )
     locations = [location for location, _ in anchors]
     found = {}
@@ -240,7 +246,7 @@ def detect_objects(blocks, structure, exercises=False):
         starts = [
             start
             for start in candidates[block_id]
-            if start[1] != "exercise" or (block_id, start[0]) in accepted
+            if start[3] != "Задача" or (block_id, start[0]) in accepted
         ]
 
         for index, (offset, kind, number, label, title) in enumerate(starts):
@@ -269,7 +275,7 @@ def detect_objects(blocks, structure, exercises=False):
                         )
             objects.append(
                 {
-                    "id": f"{block_id}:{offset}",
+                    "id": f"{block_id}:{offset}" + (":remark" if kind == "remark" else ""),
                     "type": kind,
                     "label": f"{label} {number}" if number else label,
                     "number": number,
@@ -500,7 +506,7 @@ def assemble(blocks, nodes, objects):
         if axiom_list:
             spans.extend(axiom_list)
             reason = "explicit_stop"
-        elif obj["type"] == "exercise":
+        elif obj.get("detection_source") == "latex_row":
             spans = obj["spans"]
             reason = "exercise_fragment"
         elif REFERENCE.match(initial):
@@ -513,6 +519,12 @@ def assemble(blocks, nodes, objects):
         else:
             previous = initial.strip()
             previous_prose = previous
+            heading = LABEL.match(initial)
+            if (
+                obj["type"] in {"exercise", "remark", "solution"}
+                and heading and not initial[heading.end():].strip(" .:")
+            ):
+                previous = ":"
             seen_items = bool(ITEM.search(initial))
             expected = opening_list(initial)
             last_item = len(spans)
@@ -756,7 +768,7 @@ def implicit_definitions(blocks, nodes, existing):
     sections = [node for node in nodes if node["type"] == "section"]
     occupied = {
         span["block_id"]
-        for obj in existing if obj["type"] != "example"
+        for obj in existing if obj["type"] not in {"example", "remark"}
         for span in obj["spans"]
     }
     exercises = {}
@@ -933,7 +945,7 @@ def convention_definitions(blocks, nodes, existing):
     parents = section_ids(len(blocks), nodes, set(), blocks)
     occupied = defaultdict(list)
     for obj in existing:
-        if obj["type"] != "example":
+        if obj["type"] not in {"example", "remark"}:
             for span in obj["spans"]:
                 occupied[span["block_id"]].append((span["start"], span["end"]))
     results = []
@@ -1259,6 +1271,34 @@ def collect_notes(blocks, nodes, objects):
     return notes
 
 
+def attach_solutions(blocks, objects):
+    by_end = defaultdict(list)
+    for obj in objects:
+        by_end[obj["spans"][-1]["block_id"]].append(obj)
+    by_id = {obj["id"]: obj for obj in objects}
+    for solution in objects:
+        if solution["type"] != "solution":
+            continue
+        first = solution["spans"][0]
+        index = first["block_id"]
+        if not blocks[index]["text"][:first["start"]].strip():
+            index -= 1
+            while index >= 0 and (
+                blocks[index]["type"] == "discarded" or not blocks[index].get("text", "").strip()
+            ):
+                index -= 1
+        candidates = [
+            obj for obj in by_end[index]
+            if obj["parent_id"] == solution["parent_id"]
+            and (index < first["block_id"] or obj["spans"][-1]["end"] <= first["start"])
+        ]
+        if candidates:
+            preceding = max(candidates, key=lambda obj: obj["spans"][-1]["end"])
+            exercise = by_id.get(preceding.get("note_of"), preceding)
+            if exercise["type"] == "exercise":
+                solution["solution_of"] = exercise["id"]
+
+
 def extract_objects(
     blocks: list[Block],
     structure: dict[str, Any],
@@ -1275,6 +1315,7 @@ def extract_objects(
     objects += collect_proofs(blocks, nodes, objects)
     objects += collect_notes(blocks, nodes, objects)
     objects += convention_definitions(blocks, nodes, objects)
+    attach_solutions(blocks, objects)
     objects.sort(
         key=lambda obj: (obj["spans"][0]["block_id"], obj["spans"][0]["start"])
     )
