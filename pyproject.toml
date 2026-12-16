@@ -9,6 +9,7 @@ dependencies = [
     "torchvision==0.21.0",
     "mineru[pipeline]==2.7.6",
     "pypdf",
+    "pydantic>=2,<3",
     "reportlab",
 ]
 

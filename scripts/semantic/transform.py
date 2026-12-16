@@ -1,0 +1,53 @@
+import argparse
+import json
+from pathlib import Path
+from subprocess import CalledProcessError
+from typing import cast
+
+from paths import BOOKS_DIR, PROCESSED_DIR
+from pipeline.ocr.chunks import load_chunks
+from pipeline.semantic.transform import transform_book
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Transform book OCR into structure and mathematical objects"
+    )
+    _ = parser.add_argument("book", help="PDF filename in data/books/")
+    _ = parser.add_argument(
+        "--exercises", action="store_true", help="Detect numbered exercises"
+    )
+    args = parser.parse_args()
+
+    book = Path(cast(str, args.book))
+    pdf = (BOOKS_DIR / book).resolve()
+    if (
+        book.name != str(book)
+        or pdf.parent != BOOKS_DIR.resolve()
+        or book.suffix.lower() != ".pdf"
+    ):
+        parser.error("Specify a PDF filename from data/books/")
+
+    book_dir = PROCESSED_DIR / book.stem
+    extraction = book_dir / "ocr.json"
+    try:
+        if not pdf.is_file():
+            raise FileNotFoundError(pdf)
+        result = transform_book(
+            pdf, load_chunks(extraction), exercises=cast(bool, args.exercises)
+        )
+        for name, data in (
+            ("structure", result.structure),
+            ("objects", {"objects": result.objects}),
+        ):
+            output = book_dir / f"{name}.json"
+            _ = output.write_text(
+                json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+            print(output)
+    except (OSError, ValueError, CalledProcessError) as error:
+        parser.exit(1, f"{parser.prog}: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -18,7 +18,7 @@
       let
         pkgs = nixpkgs.legacyPackages.${system};
 
-        pythonVersion = "3.12"; # "3.12", "3.13"
+        pythonVersion = "3.12";
 
         python = pkgs."python${builtins.replaceStrings [ "." ] [ "" ] pythonVersion}";
       in
@@ -31,6 +31,8 @@
             python.pkgs.pip
             python.pkgs.venvShellHook
             uv
+            poppler-utils
+            (tesseract.override { enableLanguages = [ "eng" "rus" ]; })
 
             basedpyright
             python.pkgs.black

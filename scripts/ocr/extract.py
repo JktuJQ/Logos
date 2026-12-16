@@ -3,7 +3,7 @@ from pathlib import Path
 from subprocess import CalledProcessError
 from typing import Literal, cast
 
-from paths import BOOKS_DIR, EXTRACTED_DIR
+from paths import BOOKS_DIR, PROCESSED_DIR
 from pipeline.ocr.mineru import extract_pdf
 
 
@@ -33,7 +33,7 @@ def main() -> None:
     if output is None:
         if start != 0 or end is not None:
             parser.error("--output is required for a partial extraction")
-        output = EXTRACTED_DIR / f"{book.stem}.json"
+        output = PROCESSED_DIR / book.stem / "ocr.json"
 
     try:
         result = extract_pdf(
