@@ -7,6 +7,7 @@ from pipeline.ocr.chunks import OcrChunk
 
 from .blocks import prepare_blocks
 from .objects import extract_objects
+from .presentation import build_presentation
 from .structure import recover_structure
 
 
@@ -14,6 +15,7 @@ from .structure import recover_structure
 class SemanticResult:
     structure: dict[str, Any]
     objects: list[dict[str, Any]]
+    presentation: dict[str, dict[str, str]]
 
 
 def transform_book(
@@ -22,4 +24,7 @@ def transform_book(
     blocks = prepare_blocks(chunks)
     structure = recover_structure(pdf, blocks)
     objects = extract_objects(blocks, structure, exercises=exercises)
-    return SemanticResult(structure=structure, objects=objects)
+    presentation = build_presentation(blocks, objects)
+    return SemanticResult(
+        structure=structure, objects=objects, presentation=presentation
+    )

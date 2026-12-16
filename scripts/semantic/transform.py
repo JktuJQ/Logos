@@ -39,6 +39,7 @@ def main() -> None:
         for name, data in (
             ("structure", result.structure),
             ("objects", {"objects": result.objects}),
+            ("object_presentation", result.presentation),
         ):
             output = book_dir / f"{name}.json"
             _ = output.write_text(
