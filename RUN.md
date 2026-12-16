@@ -27,7 +27,7 @@ Use `--device cpu` without a CUDA GPU and `--lang en` for English books.
 uv run python -m scripts.semantic.transform zorich1.pdf
 ```
 
-Writes `structure.json`, `objects.json` and `formula_references.json` in
+Writes `structure.json`, `objects.json` and `references.json` in
 `data/semantic/zorich1/` for inspection.
 Load and object previews read only `book_representation.json`, which also
 includes the source blocks needed to trace objects back to the PDF.

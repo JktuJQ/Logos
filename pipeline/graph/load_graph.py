@@ -69,10 +69,13 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
     proof_ids = {row["id"] for row in proof_rows}
     object_spans = [span for span in spans if span["object_id"] not in proof_ids]
     proof_spans = [span for span in spans if span["object_id"] in proof_ids]
+    references = representation.get("references", {})
     resolved_references = [
         row
-        for row in representation["formula_references"]
-        if row["status"] == "resolved"
+        for row in references.get(
+            "formulas", representation.get("formula_references", [])
+        )
+        if row["status"] in {"resolved", "in_object"}
     ]
     labels = ("Book", "Section", "MathObject", "Proof", "SourceBlock")
     query_db(
@@ -150,6 +153,26 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
                     ("MathObject", object_spans),
                     ("Proof", proof_spans),
                 )
+            ],
+            *[
+                statement(
+                    f"""
+                    UNWIND $rows AS row
+                    MATCH (p:Proof {{book_id:$book,id:row.proof_id}})
+                    MATCH (o:MathObject {{book_id:$book,id:row.target_id}})
+                    CREATE (p)-[:{relation} {{source_block_id:row.source_block_id,
+                        start:row.start,end:row.end,text:row.text}}]->(o)
+                    """,
+                    book=book_id,
+                    rows=[
+                        row
+                        for row in references.get(
+                            "objects", representation.get("object_references", [])
+                        )
+                        if row["status"] == "resolved" and row["relation"] == relation
+                    ],
+                )
+                for relation in ("USES", "REFERS_TO")
             ],
             statement(
                 """
