@@ -15,7 +15,7 @@ def statement(query: str, **parameters: Any) -> dict[str, Any]:
     return {"statement": query, "parameters": parameters}
 
 
-def query_db(statements: list[dict[str, Any]]) -> None:
+def query_db(statements: list[dict[str, Any]]) -> list[list[list[Any]]]:
     request = Request(
         f"{URL.rstrip('/')}/db/neo4j/tx/commit",
         data=json.dumps({"statements": statements}).encode(),
@@ -25,6 +25,10 @@ def query_db(statements: list[dict[str, Any]]) -> None:
         result = json.load(response)
     if result["errors"]:
         raise RuntimeError(result["errors"])
+    return [
+        [entry["row"] for entry in result_set["data"]]
+        for result_set in result["results"]
+    ]
 
 
 def load_graph(directory: Path, book_id: str, title: str) -> None:
