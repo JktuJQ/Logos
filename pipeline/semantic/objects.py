@@ -363,7 +363,7 @@ def item_key(match):
 
 
 def next_list_item(text, previous, expected):
-    masked = INLINE_MATH.sub(lambda m: " " * len(m[0]), text)
+    masked = INLINE_MATH.sub(lambda m: "\ufffc" * len(m[0]), text)
     items = sorted(
         [*LIST_ITEM.finditer(masked), *INLINE_LIST_ITEM.finditer(masked)],
         key=lambda item: item.start("ordinal"),
@@ -520,11 +520,13 @@ def assemble(blocks, nodes, objects):
             previous = initial.strip()
             previous_prose = previous
             heading = LABEL.match(initial)
-            if (
-                obj["type"] in {"exercise", "remark", "solution"}
-                and heading and not initial[heading.end():].strip(" .:")
-            ):
-                previous = ":"
+            if heading:
+                tail = initial[heading.end():]
+                title = TITLE.match(tail)
+                if title:
+                    tail = tail[title.end():]
+                if not tail.strip(" .:"):
+                    previous = ":"
             seen_items = bool(ITEM.search(initial))
             expected = opening_list(initial)
             last_item = len(spans)
