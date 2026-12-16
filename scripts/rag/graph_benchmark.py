@@ -10,6 +10,8 @@ from time import perf_counter
 
 import ollama
 
+from paths import OCR_DIR
+
 from pipeline.graph.load_graph import query_db, statement
 
 
@@ -31,6 +33,31 @@ SYSTEM_PROMPT = (
     "установить деталь именно этого учебника, так и скажи. Указывай идентификаторы "
     "использованных выдержек в квадратных скобках. Без выдержек не придумывай ссылки."
 )
+
+
+MATH_PROMPT = (
+    "Реши математическую задачу по-русски. Дай итог и короткое обоснование. "
+    "Если приведены выдержки, используй их, когда они помогают. Игнорируй посторонние "
+    "фрагменты. Можно опираться на известные математические факты. "
+    "Для использованных выдержек указывай их идентификаторы в квадратных скобках."
+)
+
+
+def read_ocr(book):
+    blocks = json.loads((OCR_DIR / f"{book}.json").read_text(encoding="utf-8"))
+    pages = defaultdict(list)
+    for block in blocks:
+        if block["type"] in {"text", "equation"} and block.get("text"):
+            pages[block["page_idx"]].append(block["text"])
+    corpus = {}
+    stride = PASSAGE_CHARS * 3 // 4
+    for page, parts in pages.items():
+        text = " ".join(" ".join(parts).split())
+        for offset in range(0, len(text), stride):
+            corpus[f"ocr:{page + 1}:{offset}"] = (
+                "Текст учебника", page, text[offset:offset + PASSAGE_CHARS],
+            )
+    return corpus
 
 
 def read_book(book):
@@ -135,9 +162,9 @@ def make_context(corpus, candidates):
     return "\n\n".join(passages), sources, paths
 
 
-def answer(ollama_client, model, question, context):
+def answer(ollama_client, model, question, context, prompt=SYSTEM_PROMPT):
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": prompt},
         {"role": "user", "content": f"Вопрос: {question}\n\nВыдержки:\n{context or 'Нет выдержек.'}"},
     ]
     start = perf_counter()
@@ -151,24 +178,37 @@ def answer(ollama_client, model, question, context):
 def run(suite, model, retrieval_only):
     corpus, edges = read_book(suite["book"])
     rank = text_retriever(corpus)
+    open_questions = suite.get("open_questions", False)
+    if open_questions:
+        ocr = read_ocr(suite["book"])
+        rank_ocr = text_retriever(ocr)
     client = None if retrieval_only else ollama.Client(timeout=120)
     rows = []
     for index, case in enumerate(suite["cases"]):
-        seed = case["seed"]
-        expected = set(case["sources"])
-        missing = ({seed} | expected) - corpus.keys()
-        if missing:
-            raise ValueError(f"{case['id']}: import the current book graph; missing {sorted(missing)}")
-        ranked = [(key, []) for key in rank(case["question"]) if key != seed]
-        modes = {
-            "plain": ("", [], {}),
-            "text": make_context(corpus, [(seed, []), *ranked]),
-            "graph": make_context(corpus, [*walk(seed, edges), *ranked]),
-        }
+        expected = set(case.get("sources", []))
+        question = case["question"]
+        ranked = [(key, []) for key in rank(question)]
+        modes = {"plain": ("", [], {})}
+        if open_questions:
+            modes["ocr"] = make_context(ocr, [(key, []) for key in rank_ocr(question)])
+            modes["text"] = make_context(corpus, ranked)
+            neighborhood = []
+            for seed, _ in ranked[:2]:
+                neighborhood.extend(list(walk(seed, edges))[:4])
+            modes["graph"] = make_context(corpus, [*neighborhood, *ranked])
+        else:
+            seed = case["seed"]
+            missing = ({seed} | expected) - corpus.keys()
+            if missing:
+                raise ValueError(f"{case['id']}: import the current book graph; missing {sorted(missing)}")
+            modes["text"] = make_context(corpus, [(seed, []), *ranked])
+            modes["graph"] = make_context(corpus, [*walk(seed, edges), *ranked])
         results = {}
         # Alternate the RAG order. Compare retrieval independently of generation.
-        order = ("text", "graph", "plain") if index % 2 else ("graph", "text", "plain")
-        for mode in order:
+        order = [mode for mode in modes if mode != "plain"]
+        if index % 2 == 0:
+            order.reverse()
+        for mode in [*order, "plain"]:
             context, sources, paths = modes[mode]
             found = expected.intersection(sources)
             row = {
@@ -176,21 +216,26 @@ def run(suite, model, retrieval_only):
                 "expected_found": sorted(found), "expected_missing": sorted(expected - found),
             }
             if client is not None:
-                text, elapsed = answer(client, model, case["question"], context)
+                text, elapsed = answer(client, model, question, context, MATH_PROMPT if open_questions else SYSTEM_PROMPT)
                 citations = set(re.findall(r"\[([\w:]+)\]", text))
                 body = re.sub(r"\[[\w:]+\]", "", text)
                 row.update(
                     answer=text, seconds=elapsed,
-                    checks_passed=[pattern for pattern in case["checks"] if re.search(pattern, body, re.I)],
+                    checks_passed=[pattern for pattern in case.get("checks", []) if re.search(pattern, body, re.I)],
                     cited_expected=sorted(expected.intersection(citations, sources)),
                     citations_outside_context=sorted(citations - set(sources)),
                 )
             results[mode] = row
         rows.append({**case, "results": results})
-        print(f"{case['id']}: " + ", ".join(
-            f"{mode} {len(results[mode]['expected_found'])}/{len(expected)}"
-            for mode in ("text", "graph")
-        ), flush=True)
+        if open_questions:
+            print(f"{case['id']}: " + ", ".join(
+                f"{mode} {len(row['sources'])} fragments" for mode, row in results.items()
+            ), flush=True)
+        else:
+            print(f"{case['id']}: " + ", ".join(
+                f"{mode} {len(results[mode]['expected_found'])}/{len(expected)}"
+                for mode in ("text", "graph")
+            ), flush=True)
     return rows
 
 
@@ -203,16 +248,18 @@ def main():
     args = parser.parse_args()
     suite = json.loads(args.suite.read_text(encoding="utf-8"))
     rows = run(suite, args.model, args.retrieval_only)
-    total_sources = sum(len(case["sources"]) for case in rows)
+    total_sources = sum(len(case.get("sources", [])) for case in rows)
     summary = {}
-    for mode in ("plain", "text", "graph"):
+    for mode in rows[0]["results"]:
         results = [case["results"][mode] for case in rows]
         totals = {
             "found_sources": sum(len(result["expected_found"]) for result in results),
             "total_expected_sources": total_sources,
             "complete_source_sets": sum(not result["expected_missing"] for result in results),
         }
-        if not args.retrieval_only:
+        if suite.get("open_questions"):
+            totals = {"source_fragments": sum(len(result["sources"]) for result in results)}
+        elif not args.retrieval_only:
             totals.update(
                 passed_checks=sum(len(result["checks_passed"]) for result in results),
                 total_checks=sum(len(case["checks"]) for case in rows),

@@ -87,6 +87,19 @@ starting from a known card. It does not measure how well the card itself is
 found or establish a general accuracy score. The factual checks only look for
 expected details and do not replace reading the answers.
 
+For questions that can be solved without knowing a theorem number, use the
+separate eight-problem suite. It compares no context, retrieval over OCR page
+chunks, retrieval over the graph's object texts, and retrieval with graph
+edges. The last two modes use the same text ranker, and the graph starts
+from its two best hits. Reference answers are kept for review and never sent
+to the model.
+
+```sh
+uv run python -m scripts.rag.graph_benchmark \
+  --suite data/evaluation/math_rag.json --model qwen3:0.6b \
+  --output data/evaluation/results/math_rag.json
+```
+
 A visual demo in Neo4j Browser starts with Bogopolsky's theorem about the
 center of a finite p-group. The path shows both proofs and the cited
 orbit–stabilizer proposition. The edge properties preserve the exact wording
