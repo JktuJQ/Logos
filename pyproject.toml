@@ -4,4 +4,19 @@ version = "0.1.0"
 description = "A knowledge graph for mathematical textbooks"
 requires-python = ">=3.12"
 
-dependencies = []
+dependencies = [
+    "torch==2.6.0",
+    "torchvision==0.21.0",
+    "mineru[pipeline]==2.7.6",
+    "pypdf",
+    "reportlab",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu124", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }]
+torchvision = [{ index = "pytorch-cu124", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }]

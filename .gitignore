@@ -13,3 +13,5 @@ build/
 
 # Data
 data/books/
+data/extracted/
+data/preview/

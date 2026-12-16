@@ -37,6 +37,13 @@
           ];
 
           postShellHook = ''
+            export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [
+              pkgs.stdenv.cc.cc.lib
+              pkgs.zlib
+              pkgs.libGL
+              pkgs.glib
+            ]}${"$"}{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
             if [ -f "pyproject.toml" ]; then
               echo "Syncing dependencies with uv..."
               uv sync
