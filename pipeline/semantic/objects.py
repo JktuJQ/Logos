@@ -519,10 +519,12 @@ def assemble(blocks, nodes, objects):
 
 INLINE_MATH = re.compile(r"\$[^\n$]*\$")
 DEFINITION_CUE = re.compile(
-    r"\b(?:[нh][аa]зыва(?:ется|ются|ют)|зов[её]тся|зовутся|назов[её]м)\s+[а-яё][а-яё-]{3,}",
+    r"\b(?:[нh][аa]зыва(?:ется|ются|ют|ем|ть|лся|лась|лось|лись|емый|емая|емое|емые|"
+    r"емого|емой|емых|емым|емыми)|назов(?:[её]м|ут)|назва(?:ть|нный|нная|нное|нные)|"
+    r"зов[её]тся|зовутся|зовут|зов[её]м|имену(?:ется|ются|ют|ем))"
+    r"\s+(?:[а-яё][а-яё-]{2,}|[«„“\"]|\$(?!\$))",
     re.I,
 )
-CONDITION = re.compile(r"\b(?:если|когда|удовлетворя\w+|равно|равна)\b", re.I)
 SENTENCE = re.compile(r"(?<!\d)[.!?](?=\s|[А-ЯЁ]|$)")
 LOWERCASE_CONTINUATION = re.compile(r"^\s*[а-яё]+\b")
 
@@ -680,7 +682,7 @@ def implicit_definitions(blocks, nodes, existing):
         stop = SENTENCE.search(masked, marker.end())
         right = stop.end() if stop else len(text.rstrip())
         clause = text[left:right]
-        if re.match(r"\s*(?:\d+\.|[a-zа-я]\))", clause, re.I):
+        if first_cue and re.match(r"\s*(?:\d+\.|[a-zа-я]\))", clause, re.I):
             continue
         prefix = []
         suffix = (
@@ -703,21 +705,18 @@ def implicit_definitions(blocks, nodes, existing):
                 {"block_id": j, "start": 0, "end": len(blocks[j]["text"].rstrip())}
                 for j in (i - 2, i - 1)
             ]
-        elif cue and not suffix and not CONDITION.search(clause):
-            if not (
-                left == 0
-                and re.match(r"^назов[её]м\b", text, re.I)
-                and i >= section["start_block"] + 3
-                and blocks[i - 1]["type"] == "equation"
-                and blocks[i - 2]["type"] == "text"
-                and re.search(
-                    r"\b(?:величину|выражение|число)\s*$", blocks[i - 2]["text"], re.I
-                )
-            ):
-                continue
+        elif (
+            cue
+            and left == 0
+            and re.match(r"^назов[её]м\b", text, re.I)
+            and i >= section["start_block"] + 3
+            and blocks[i - 1]["type"] == "equation"
+            and blocks[i - 2]["type"] == "text"
+            and (introducer := re.search(
+                r"\b(?:величину|выражение|число)\s*$", blocks[i - 2]["text"], re.I
+            ))
+        ):
             intro = blocks[i - 2]["text"]
-            introducer = re.search(r"\b(?:величину|выражение|число)\s*$", intro, re.I)
-            assert introducer is not None
             prefix = [
                 {
                     "block_id": i - 2,
@@ -733,7 +732,7 @@ def implicit_definitions(blocks, nodes, existing):
         spans = prefix + [{"block_id": i, "start": left, "end": right}] + suffix
         if stop is None and not suffix:
             extend_definition(blocks, spans, exercises[section["id"]], occupied)
-            if spans[-1]["block_id"] == i:
+            if first_cue and spans[-1]["block_id"] == i:
                 continue
         if any(span["block_id"] in occupied for span in spans):
             continue
@@ -749,7 +748,7 @@ def implicit_definitions(blocks, nodes, existing):
                 blocks[s["block_id"]]["text"][s["start"] : s["end"]] for s in spans
             ),
             "spans": spans,
-            "boundary_status": "estimated",
+            "boundary_status": "fragment" if spans[-1]["block_id"] == i and stop is None else "estimated",
             "stop_reason": "implicit_definition",
         }
         if first_seen is not None:
