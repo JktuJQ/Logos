@@ -7,6 +7,7 @@ from .blocks import Block
 
 
 LABELS = {
+    "аксиома": ("axiom", "Аксиома"),
     "определение": ("definition", "Определение"),
     "опредепение": ("definition", "Определение"),
     "определенне": ("definition", "Определение"),
@@ -56,6 +57,11 @@ LATEX_EXERCISE = re.compile(
     r"(?P<main>\d(?:[ \t]+\d){2,3}|\d{3,4})\s*[.,]"
     r"(?:\s*(?P<sub>\d{1,2})\s*\.)?(?=\s|~|\\|$)"
 )
+AXIOM = re.compile(
+    r"(?im)^[ \t]*(?P<marker>(?:\$\s*(?P<latex>\d+)\s*\^\s*(?:\{\s*)?\\(?:circ|degree)"
+    r"\s*\}?\s*\$|(?P<plain>\d+)[ \t]*[°º.]?))[ \t]*"
+    r"а[ \t]*к[ \t]*с[ \t]*и[ \t]*о[ \t]*м[ \t]*а[ \t]+(?P<title>[^.!?:\n]{1,100})(?=[.:])"
+)
 TITLE = re.compile(r"^[^\S\n]*\(([^()\n]{1,160})\)")
 
 
@@ -76,6 +82,10 @@ def object_starts(text, exercises):
             starts.setdefault(
                 offset, (offset, kind, None, label, match["title"].strip())
             )
+    for match in AXIOM.finditer(text):
+        number = match["latex"] or match["plain"]
+        offset = match.start("marker")
+        starts[offset] = (offset, "axiom", number, "Аксиома", match["title"].strip())
     if exercises:
         for match in EXERCISE.finditer(text):
             offset = match.start("number")
@@ -368,6 +378,31 @@ def decision(previous, block, seen_items):
     return "uncertain"
 
 
+AXIOM_GROUP = re.compile(r"^\s*\([IVXLCDMІ]+\)\s+аксиом[аы]\b", re.I)
+AXIOM_LIST_END = re.compile(
+    r"^\s*(?:этим\s+)?завершается\s+(?:список|перечень)\s+аксиом\b", re.I
+)
+
+
+def closed_axiom_list(blocks, start, limit, starts):
+    """Keep a structured list together when the text explicitly marks its end."""
+    spans = []
+    for i in range(start, min(limit, start + 64)):
+        block = blocks[i]
+        if i in starts:
+            break
+        if block["type"] == "discarded":
+            continue
+        text = block.get("text", "").rstrip()
+        if AXIOM_LIST_END.match(text):
+            return spans
+        if block["type"] not in {"text", "equation"}:
+            break
+        if text:
+            spans.append({"block_id": i, "start": 0, "end": len(text)})
+    return []
+
+
 def assemble(blocks, nodes, objects):
     starts = {o["spans"][0]["block_id"] for o in objects}
     results = []
@@ -378,7 +413,20 @@ def assemble(blocks, nodes, objects):
         spans = [first]
         reason = "section_end"
         proof = proof_offset(initial)
-        if obj["type"] == "exercise":
+        axiom_list = (
+            closed_axiom_list(
+                blocks, index + 1, nodes[obj["parent_id"]]["end_block_exclusive"], starts
+            )
+            if obj["type"] == "definition"
+            and initial.endswith(":")
+            and index + 1 < len(blocks)
+            and AXIOM_GROUP.match(blocks[index + 1].get("text", ""))
+            else []
+        )
+        if axiom_list:
+            spans.extend(axiom_list)
+            reason = "explicit_stop"
+        elif obj["type"] == "exercise":
             spans = obj["spans"]
             reason = "exercise_fragment"
         elif REFERENCE.match(initial):
@@ -464,7 +512,7 @@ def assemble(blocks, nodes, objects):
 
 INLINE_MATH = re.compile(r"\$[^\n$]*\$")
 DEFINITION_CUE = re.compile(
-    r"\b(?:называ(?:ется|ются|ют)|зов[её]тся|зовутся|назов[её]м)\s+[а-яё][а-яё-]{3,}",
+    r"\b(?:[нh][аa]зыва(?:ется|ются|ют)|зов[её]тся|зовутся|назов[её]м)\s+[а-яё][а-яё-]{3,}",
     re.I,
 )
 CONDITION = re.compile(r"\b(?:если|когда|удовлетворя\w+|равно|равна)\b", re.I)
@@ -584,6 +632,9 @@ def implicit_definitions(blocks, nodes, existing):
                 continue
         marker = cue or first_cue
         assert marker is not None
+        masked = re.sub(
+            r"\bт\s*\.\s*[едп]\s*\.", lambda m: " " * len(m[0]), masked, flags=re.I
+        )
         preceding = list(SENTENCE.finditer(masked, 0, marker.start()))
         left = preceding[-1].end() if preceding else 0
         while left < len(text) and text[left].isspace():
@@ -594,7 +645,21 @@ def implicit_definitions(blocks, nodes, existing):
         if re.match(r"\s*(?:\d+\.|[a-zа-я]\))", clause, re.I):
             continue
         prefix = []
-        if cue and not CONDITION.search(clause):
+        if (
+            cue
+            and left == 0
+            and i >= section["start_block"] + 3
+            and re.match(r"^\s*(?:т\s*\.\s*е\s*\.|то есть|то\b)", clause, re.I)
+            and blocks[i - 1]["type"] == "equation"
+            and blocks[i - 2]["type"] == "text"
+            and re.match(r"^\s*если\b", blocks[i - 2]["text"], re.I)
+            and re.search(r"\bчто\s*[:,]?\s*$", blocks[i - 2]["text"], re.I)
+        ):
+            prefix = [
+                {"block_id": j, "start": 0, "end": len(blocks[j]["text"].rstrip())}
+                for j in (i - 2, i - 1)
+            ]
+        elif cue and not CONDITION.search(clause):
             if not (
                 left == 0
                 and re.match(r"^назов[её]м\b", text, re.I)
