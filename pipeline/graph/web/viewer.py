@@ -3,10 +3,38 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from pypdf import PdfReader
+
+from paths import BOOKS_DIR
 from pipeline.graph.load_graph import query_db, statement
 
 
-def handler(book, pdf):
+STATIC_ASSETS = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+    "/icon.svg": ("icon.svg", "image/svg+xml"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+}
+
+
+def add_pdf_positions(pdf, objects, source_groups):
+    reader = PdfReader(pdf)
+    for obj, sources in zip(objects, source_groups):
+        index = obj["page_idx"]
+        boxes = [
+            source["bbox"]
+            for source in sources
+            if source.get("bbox") and source["page_idx"] == index
+        ]
+        if boxes and 0 <= index < len(reader.pages):
+            page = reader.pages[index]
+            if not page.rotation:
+                crop = page.cropbox
+                y = (min(box[1] for box in boxes) + max(box[3] for box in boxes)) / 2000
+                obj["pdf_center_y"] = float(crop.top) - y * float(crop.height)
+
+
+def handler():
     class Handler(BaseHTTPRequestHandler):
         def send_file(self, path, media_type):
             with path.open("rb") as stream:
@@ -18,28 +46,45 @@ def handler(book, pdf):
 
         def do_GET(self):
             url = urlsplit(self.path)
-            if url.path == "/":
-                self.send_file(
-                    Path(__file__).with_name("index.html"), "text/html; charset=utf-8"
-                )
+            asset = STATIC_ASSETS.get(url.path)
+            if asset is not None:
+                filename, media_type = asset
+                self.send_file(Path(__file__).with_name(filename), media_type)
                 return
+            params = parse_qs(url.query)
+            selected_book = params.get("book", [""])[0]
             if url.path == "/book.pdf":
-                self.send_file(pdf, "application/pdf")
+                source = (BOOKS_DIR / f"{selected_book}.pdf").resolve()
+                if source.parent != BOOKS_DIR.resolve() or not source.is_file():
+                    self.send_error(404, "PDF not found")
+                    return
+                self.send_file(source, "application/pdf")
                 return
             try:
-                if url.path == "/api/book":
+                if url.path == "/api/books":
+                    (rows,) = query_db(
+                        [
+                            statement(
+                                "MATCH (b:Book) RETURN b.id, b.title ORDER BY b.title"
+                            )
+                        ]
+                    )
+                    payload = {
+                        "books": [{"id": key, "title": title} for key, title in rows],
+                    }
+                elif url.path == "/api/book":
                     books, sections, objects = query_db(
                         [
                             statement(
                                 "MATCH (b:Book {book_id:$book}) RETURN b.title",
-                                book=book,
+                                book=selected_book,
                             ),
                             statement(
                                 """
                             MATCH (s:Section {book_id:$book}) RETURN properties(s)
                             ORDER BY s.start_block
                         """,
-                                book=book,
+                                book=selected_book,
                             ),
                             statement(
                                 """
@@ -49,7 +94,7 @@ def handler(book, pdf):
                                        parent_id:s.id }
                             ORDER BY b.id, r.start
                         """,
-                                book=book,
+                                book=selected_book,
                             ),
                         ]
                     )
@@ -73,7 +118,7 @@ def handler(book, pdf):
                         RETURN properties(o), collect(b { .id, .page_idx, .type, .bbox,
                                                          start:r.start, end:r.end })
                     """,
-                                book=book,
+                                book=selected_book,
                                 id=object_id,
                             ),
                             statement(
@@ -81,19 +126,19 @@ def handler(book, pdf):
                         MATCH (p:Proof {book_id:$book})-[:PROVES]->(:MathObject {book_id:$book,id:$id})
                         MATCH (p)-[r:HAS_SOURCE]->(b:SourceBlock)
                         WITH p,r,b ORDER BY r.position
-                        RETURN properties(p), collect(b { .id, .page_idx, .type, start:r.start, end:r.end })
+                        RETURN properties(p), collect(b { .id, .page_idx, .type, .bbox, start:r.start, end:r.end })
                     """,
-                                book=book,
+                                book=selected_book,
                                 id=object_id,
                             ),
                             statement(
                                 """
                         MATCH (owner)-[:PROVES*0..1]->(:MathObject {book_id:$book,id:$id})
                         MATCH (owner)-[r:REFERENCES_FORMULA]->(b:SourceBlock {book_id:$book})
-                        RETURN DISTINCT owner.id, b { .id, .page_idx, .text, number:r.number } AS formula
+                        RETURN DISTINCT owner.id, b { .id, .page_idx, .text, .bbox, number:r.number } AS formula
                         ORDER BY formula.page_idx, formula.id
                     """,
-                                book=book,
+                                book=selected_book,
                                 id=object_id,
                             ),
                         ]
@@ -102,6 +147,14 @@ def handler(book, pdf):
                         self.send_error(404, "Object not found")
                         return
                     obj, sources = rows[0]
+                    pdf = (BOOKS_DIR / f"{selected_book}.pdf").resolve()
+                    if pdf.parent == BOOKS_DIR.resolve() and pdf.is_file():
+                        add_pdf_positions(
+                            pdf,
+                            [obj, *(proof for proof, _ in proofs)],
+                            [sources, *(evidence for _, evidence in proofs)],
+                        )
+
                     by_owner = {}
                     for owner, formula in formulas:
                         by_owner.setdefault(owner, []).append(formula)

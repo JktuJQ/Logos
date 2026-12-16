@@ -1,0 +1,150 @@
+:root {
+  color-scheme: light;
+  --canvas: #faf9f7;
+  --paper: #ffffff;
+  --rail: #f6f3ee;
+  --ink: #29241e;
+  --muted: #685d51;
+  --line: #e4ddd3;
+  --accent: #94472b;
+  --header-height: 4.25rem;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 16px/1.55 system-ui, sans-serif;
+}
+header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-height: var(--header-height);
+  padding: .85rem clamp(1.2rem, 4vw, 3rem);
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  color: #29241e;
+}
+.brand { display: inline-flex; align-items: center; gap: .65rem; font: 700 1.65rem/1 Georgia, serif; }
+#book {
+  margin: 0;
+  border-left: 1px solid #e4ddd3;
+  padding-left: 1.1rem;
+  color: #685d51;
+  font-size: .92rem;
+  font-weight: 500;
+}
+main {
+  min-height: calc(100dvh - var(--header-height));
+  display: grid;
+  grid-template-columns: clamp(15rem, 25vw, 20rem) minmax(0, 1fr);
+}
+aside {
+  position: sticky;
+  top: var(--header-height);
+  height: calc(100dvh - var(--header-height));
+  overflow: auto;
+  scrollbar-gutter: stable;
+  background: var(--rail);
+  border-right: 1px solid var(--line);
+  padding: 1.5rem 1.25rem;
+}
+label { display: block; font-size: .83rem; font-weight: 680; }
+input, select {
+  width: 100%;
+  margin: .35rem 0 .95rem;
+  padding: .65rem .75rem;
+  border: 1px solid #ccc2b5;
+  border-radius: 6px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+}
+#count, .trail { color: var(--muted); }
+#count { margin: 0 0 .9rem; font-size: .8rem; }
+#tree { border-top: 1px solid var(--line); padding-top: .55rem; }
+summary { cursor: pointer; padding: .48rem .2rem; font-size: .9rem; font-weight: 650; }
+summary::marker { color: var(--accent); }
+details details { margin-left: .55rem; padding-left: .55rem; border-left: 1px solid var(--line); }
+ul { padding: 0; list-style: none; margin: .3rem 0; }
+button { cursor: pointer; font: inherit; color: inherit; }
+.object {
+  width: 100%;
+  padding: .45rem .55rem;
+  border: 0;
+  border-inline-start: 2px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  font-size: .86rem;
+}
+.object:hover { background: #eee8df; }
+.object[aria-current=true] {
+  border-inline-start-color: var(--accent);
+  background: #f0e1d5;
+  color: #743821;
+}
+article {
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+  padding: clamp(1.5rem, 4.5vw, 4rem);
+  min-width: 0;
+  align-self: start;
+}
+h2 { font: 600 clamp(1.65rem, 3.5vw, 2.8rem)/1.18 Georgia, serif; margin: .45rem 0 1rem; }
+h3 { font-size: 1rem; margin: 1.6rem 0 .5rem; }
+#statement, .proof-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: clamp(.9rem, 3vw, 1.65rem);
+  border-radius: 8px;
+  line-height: 1.75;
+}
+.katex-display { overflow-x: auto; overflow-y: hidden; padding: .3rem 0; }
+a { color: var(--accent); text-underline-offset: 3px; }
+.pdf-link { display: inline-block; margin: .75rem 0 1rem; }
+article > details { border-top: 1px solid var(--line); padding-block: .45rem; }
+.proof-text + a { display: inline-block; margin-block: .55rem; }
+.trail { font-size: .86rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 720px) {
+  header { position: static; gap: .75rem; }
+  #book { padding-left: .75rem; }
+  main { display: block; }
+  aside {
+    position: static;
+    height: auto;
+    max-height: 42dvh;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 1rem 1.2rem;
+  }
+}
+
+article.empty {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  text-align: center;
+  color: var(--muted);
+}
+article.empty p { margin: 0; }
+.contents { width: min(100%, 32rem); text-align: left; color: var(--ink); }
+.contents h3 { color: var(--muted); font-weight: 500; }
+.contents button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  padding: .85rem .3rem;
+}
+.contents button:hover { color: var(--accent); background: var(--rail); }

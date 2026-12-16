@@ -62,7 +62,7 @@ def main() -> None:
         run_stage("scripts.semantic.transform", filename, *exercises)
         title = ["--title", args.title] if args.title else []
         run_stage("scripts.graph.load_graph", book, *title)
-        run_stage("scripts.graph.serve", book, "--port", str(args.port))
+        run_stage("scripts.graph.viewer", "--port", str(args.port))
     except (OSError, ValueError, RuntimeError, CalledProcessError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
     except KeyboardInterrupt:

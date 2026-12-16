@@ -3,179 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <title>Logos · Учебник</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/contrib/auto-render.min.js"></script>
-<style>
-:root{color-scheme:light;--bg:#f7f5ef;--paper:#fffdf8;--ink:#26302c;--muted:#5f6a62;--line:#dddcd2;--accent:#245c47}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
-header{background:#193d32;color:#fff;padding:1.15rem clamp(1rem,4vw,3rem);display:flex;align-items:baseline;gap:1.3rem}
-.brand{font:700 1.55rem Georgia,serif} #book{margin:0;font-size:1rem;font-weight:500}
-main{max-width:1400px;margin:auto;display:grid;grid-template-columns:minmax(270px,340px) minmax(0,1fr);min-height:calc(100vh - 65px)}
-aside{padding:1.4rem;border-right:1px solid var(--line)}label{display:block;font-size:.87rem;font-weight:650}
-input{width:100%;padding:.65rem .8rem;margin:.35rem 0 .45rem;background:var(--paper);border:1px solid #b9c1b9;border-radius:6px;font:inherit;color:inherit}
-small,.meta,#count{color:var(--muted)} #count{margin:0 0 1rem;font-size:.85rem}
-summary{cursor:pointer;font-size:.92rem;font-weight:600;padding:.42rem 0}
-details details{margin-left:.8rem;padding-left:.7rem;border-left:1px solid var(--line)}
-ul{padding:0;list-style:none;margin:.3rem 0}
-button{cursor:pointer;font:inherit;color:var(--ink)}
-.object{border:0;background:transparent;width:100%;text-align:left;padding:.46rem .55rem;border-radius:5px;font-size:.88rem}
-.object:hover,.object[aria-current=true]{background:#e5eee6;color:#204f3d}
-article{padding:clamp(1.25rem,5vw,4.5rem);min-width:0;align-self:start}
-h2{font:600 clamp(1.6rem,4vw,2.7rem)/1.2 Georgia,serif;margin:.45rem 0 1rem}
-h3{font-size:1rem;margin:1.6rem 0 .5rem}
-#statement,.proof-text{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border:1px solid var(--line);padding:clamp(.85rem,3vw,1.65rem);border-radius:7px;line-height:1.75}
-.katex-display{overflow-x:auto;overflow-y:hidden;padding:.3rem 0}
-a{color:var(--accent);text-underline-offset:3px}
-#sources li{padding:.28rem 0}.trail{font-size:.88rem;color:var(--muted)}
-:focus-visible{outline:2px solid #327455;outline-offset:3px}
-@media(max-width:680px){main{display:block}aside{border-right:0;border-bottom:1px solid var(--line);max-height:45vh;overflow:auto}header{gap:.8rem}}
-</style>
+<link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<header><span class="brand">Logos</span><h1 id="book">Учебник</h1></header>
+<header><span class="brand"><img src="/icon.svg" width="32" height="32" alt="">Logos</span><h1 id="book">Учебник</h1></header>
 <main>
   <aside>
+    <label for="library">Учебник</label>
+    <select id="library"></select>
+    <label for="chapter">Раздел</label>
+    <select id="chapter"></select>
     <label for="search">Поиск по учебнику</label>
     <input id="search" type="search" placeholder="Коши, теорема 4…" autocomplete="off">
     <p id="count" aria-live="polite"></p>
     <nav id="tree" aria-label="Структура учебника"></nav>
   </aside>
-  <article id="detail" aria-live="polite">Выберите объект в дереве.</article>
+  <article id="detail" aria-live="polite" class="empty"><p>Выберите раздел или найдите нужную формулировку.</p></article>
 </main>
-<script>
-const $ = (id) => document.getElementById(id);
-const element = (tag, text, className) => {
-  const el = document.createElement(tag);
-  if (text !== undefined) el.textContent = text;
-  if (className) el.className = className;
-  return el;
-};
-const title = (o) => o.title ? o.label + ' · ' + o.title : o.label;
-function pdfLink(page, text) {
-  const a = element('a', text);
-  a.href = '/book.pdf#page=' + (page + 1);
-  a.target = '_blank';
-  a.rel = 'noopener';
-  return a;
-}
-function appendFormulas(container, formulas) {
-  if (!formulas?.length) return;
-  const list = element('details');
-  list.append(element('summary', 'Формулы по ссылкам · ' + formulas.length));
-  for (const formula of formulas) {
-    list.append(pdfLink(formula.page_idx, '(' + formula.number + ') · лист PDF ' + (formula.page_idx + 1)),
-      element('div', formula.text, 'proof-text'));
-  }
-  container.append(list);
-}
-async function load(path) {
-  const response = await fetch(path);
-  if (!response.ok) throw Error('Ошибка загрузки данных · ' + response.status);
-  return response.json();
-}
-let data, sections, selected;
-const opened = new Set();
-let request = 0;
-async function show(id) {
-  selected = id;
-  for (const button of $('tree').querySelectorAll('[data-object]'))
-    button.setAttribute('aria-current', String(button.dataset.object === id));
-  const current = ++request;
-  try {
-    const obj = await load('/api/object?id=' + encodeURIComponent(id));
-    if (current !== request) return;
-    const path = [];
-    for (let section = sections.get(obj.parent_id); section; section = sections.get(section.parent_id))
-      path.unshift(section.title);
-    const statement = element('div', obj.display_text || obj.text);
-    statement.id = 'statement';
-    const start = obj.page_idx + 1;
-    const end = obj.end_page_idx + 1;
-    const pages = start === end ? String(start) : start + '–' + end;
-    const meta = element('p', (obj.boundary_status === 'reviewed' ? 'Граница сверена с учебником' :
-      obj.boundary_status === 'estimated' ? 'Граница оценена по правилам' :
-      'Граница требует проверки') + ' · лист PDF ' + pages, 'meta');
-    const sources = element('ul');
-    sources.id = 'sources';
-    for (const source of obj.sources) {
-      const li = element('li');
-      li.append(pdfLink(source.page_idx, 'Лист PDF ' + (source.page_idx + 1)),
-        element('small', ' · блок ' + source.id + ' · символы ' + source.start + '–' + source.end));
-      sources.append(li);
-    }
-    $('detail').replaceChildren(element('div', path.join(' / '), 'trail'),
-      element('h2', title(obj)), meta, statement, element('h3', 'Источник'),
-      pdfLink(obj.page_idx, 'Открыть в PDF'), sources);
-    appendFormulas($('detail'), obj.formulas);
-    for (const proof of obj.proofs || []) {
-      const details = element('details');
-      details.append(element('summary', proof.label),
-        element('p', proof.boundary_status === 'fragment' ?
-          'Начало найдено по метке. Конец требует проверки.' : 'Конец найден по завершающему знаку.', 'meta'),
-        element('div', proof.display_text || proof.text, 'proof-text'),
-        pdfLink(proof.page_idx, 'Доказательство в PDF'));
-      appendFormulas(details, proof.formulas);
-      $('detail').append(details);
-    }
-    if (window.renderMathInElement) window.renderMathInElement($('detail'), {
-      delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],
-      throwOnError:false,trust:false
-    });
-  } catch (error) {
-    if (current === request) $('detail').textContent = error.message;
-  }
-}
-function draw() {
-  const terms = $('search').value.toLocaleLowerCase('ru').trim().split(/\s+/).filter(Boolean);
-  const active = new Set();
-  const grouped = new Map();
-  let count = 0;
-  for (const obj of data.objects) {
-    if (!terms.every(term => (title(obj) + ' ' + (obj.display_text || obj.text)).toLocaleLowerCase('ru').includes(term))) continue;
-    count++;
-    if (!grouped.has(obj.parent_id)) grouped.set(obj.parent_id, []);
-    grouped.get(obj.parent_id).push(obj);
-    for (let section = sections.get(obj.parent_id); section; section = sections.get(section.parent_id))
-      active.add(section.id);
-  }
-  $('count').textContent = 'Объектов · ' + count;
-  function branch(section) {
-    const details = element('details');
-    details.open = terms.length > 0 || opened.has(section.id);
-    if (!terms.length) details.addEventListener('toggle', () => {
-      if (details.open) opened.add(section.id); else opened.delete(section.id);
-    });
-    const prefix = section.type === 'chapter' && section.number ? 'Глава ' + section.number + '. ' :
-      section.type === 'section' && section.number ? '§ ' + section.number + '. ' : '';
-    details.append(element('summary', prefix + section.title));
-    for (const child of data.sections.filter(s => s.parent_id === section.id))
-      if (!terms.length || active.has(child.id)) details.append(branch(child));
-    const list = element('ul');
-    for (const obj of grouped.get(section.id) || []) {
-      const li = element('li'), button = element('button', title(obj), 'object');
-      button.dataset.object = obj.id;
-      button.setAttribute('aria-current', String(selected === obj.id));
-      button.onclick = () => show(obj.id);
-      li.append(button);
-      list.append(li);
-    }
-    details.append(list);
-    return details;
-  }
-  $('tree').replaceChildren(...data.sections
-    .filter(s => (s.parent_id === null || s.parent_id === undefined) && (!terms.length || active.has(s.id))).map(branch));
-}
-(async () => {
-  try {
-    data = await load('/api/book');
-    sections = new Map(data.sections.map(s => [s.id,s]));
-    $('book').textContent = data.title;
-    $('search').addEventListener('input', draw);
-    draw();
-  } catch (error) { $('detail').textContent = error.message; }
-})();
-</script>
+<script src="/app.js"></script>
 </body>
 </html>
