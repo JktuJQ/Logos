@@ -416,6 +416,11 @@ def next_list_item(text, previous, expected):
     return number + 1, family, punctuation
 
 
+LIST_EXPLANATION = re.compile(
+    r"^(?:Действительно|Здесь|Последнее|В частности|Например)\b", re.I
+)
+
+
 def list_continues(blocks, start, limit, starts, expected, *, nested=False):
     """Look past a few continuation blocks for the next item in an open list."""
     for i in range(start, min(limit, start + 4)):
@@ -427,7 +432,13 @@ def list_continues(blocks, start, limit, starts, expected, *, nested=False):
             continue
         if block["type"] == "equation":
             continue
-        if block["type"] != "text" or STOP.match(text) or proof_offset(text) is not None:
+        if (
+            block["type"] != "text"
+            or (STOP.match(text) and not LIST_EXPLANATION.match(text))
+            or NOTE_HEADING.match(text)
+            or EXERCISE_HEADING.match(text)
+            or proof_offset(text) is not None
+        ):
             break
         if expected is None:
             if BULLET_START.match(text):
@@ -441,6 +452,7 @@ def list_continues(blocks, start, limit, starts, expected, *, nested=False):
         if expected is not None and not (
             text[0].islower()
             or CONTINUE.match(text)
+            or LIST_EXPLANATION.match(text)
             or re.match(r"^(?:Если|Пусть|Для|В этом случае|Отсюда|Следовательно)\b", text)
         ):
             break
@@ -583,7 +595,7 @@ def assemble(blocks, nodes, objects):
                     break
                 if not block.get("text", "").strip():
                     continue
-                if len(spans) >= 16:
+                if len(spans) >= (48 if expected is not None or bullets else 16):
                     reason = "length_limit"
                     break
                 text = block["text"].strip()
@@ -620,9 +632,14 @@ def assemble(blocks, nodes, objects):
                 elif (
                     block["type"] == "text" and not block.get("text_level")
                     and (block.get("continuation_of") == spans[-1]["block_id"] or (
-                        bullets and blocks[spans[-1]["block_id"]]["type"] == "equation"
-                        and previous_prose.endswith(":")
-                        and not STOP.match(text) and not NOTE_HEADING.match(text)
+                        (bullets or expected is not None)
+                        and blocks[spans[-1]["block_id"]]["type"] == "equation"
+                        and (bullets and previous_prose.endswith(":") or (
+                            LIST_EXPLANATION.match(text) and previous_prose.endswith((",", ";", ":"))
+                        ))
+                        and not PROOF_HEADING.match(text) and not NOTE_HEADING.match(text)
+                        and not EXERCISE_HEADING.match(text)
+                        and (not STOP.match(text) or LIST_EXPLANATION.match(text))
                         and proof_offset(text) is None
                     ))
                 ):
@@ -649,7 +666,9 @@ def assemble(blocks, nodes, objects):
                 else:
                     reason = decision(previous, block, seen_items)
                     if (
-                        reason in {"sentence_end", "uncertain"}
+                        (reason in {"sentence_end", "uncertain"} or (
+                            reason == "explicit_stop" and LIST_EXPLANATION.match(text)
+                        ))
                         and (expected is not None or bullets)
                         and list_continues(blocks, i, limit, starts, expected if not bullets else None)
                     ):
