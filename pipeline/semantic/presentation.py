@@ -2,21 +2,16 @@ from collections.abc import Set
 import re
 from typing import Any
 
-import pymorphy3
-
-from .blocks import Block
+from .blocks import MATH, MORPH, WORD, Block
 from .objects import LABELS
 
-MATH = re.compile(r"(\$\$[\s\S]*?\$\$|(?<!\\)\$(?!\$)[^\n$]+?(?<!\\)\$)")
-WORD_BREAK = re.compile(r"([а-яёА-ЯЁ]+)-[ \t]*\s+([а-яёА-ЯЁ]+)\b")
+WORD_BREAK = re.compile(r"([а-яёА-ЯЁ]+)-\s+([а-яёА-ЯЁ]+)\b")
 JOIN_MARK = re.compile(r"(?:=|\\leqslant|\\geqslant|\\leq|\\geq|\\Rightarrow)$")
 NAMING = re.compile(r"\b(?:называется|называются|называют|назов[её]м|называть)\b", re.I)
-WORD = re.compile(r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)*")
 PHRASE_END = re.compile(
     r"\s*(?:[,.;:($]|\b(?:если|когда|или|при этом|и обознача\w+)\b)", re.I
 )
 LABEL = re.compile(r"^\s*Определение\s+\d+(?:\.\d+)*\s*\.?\s*", re.I)
-MORPH = pymorphy3.MorphAnalyzer()
 OCR_LABELS = {variant: label.lower() for variant, (_, label) in LABELS.items()}
 OCR_LABELS["доказательство"] = "доказательство"
 SPACED_LABEL = re.compile(
@@ -30,8 +25,9 @@ SPACED_LABEL = re.compile(
 def fix_words(text, vocabulary: Set[str] = frozenset()):
     def replace(match):
         left, right = match.groups()
-        combined = left + right.lower()
-        compound = left + "-" + right.lower()
+        ending = right.lower()
+        combined = left + ending
+        compound = left + "-" + ending
         if (
             (combined.casefold() in vocabulary or MORPH.word_is_known(combined))
             and compound.casefold() not in vocabulary
