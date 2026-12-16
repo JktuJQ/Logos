@@ -322,6 +322,10 @@ INLINE_LIST_ITEM = re.compile(
     r"(?i)(?<=[.;:,])[ \t]+(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])"
     r"(?P<style>\),?)[ \t]+(?=\S)"
 )
+PRIMED_LIST_ITEM = re.compile(
+    r"^\s*(?:\$\s*(?P<latex>\d{1,3})\s*\^\s*\{?\s*\\prime\s*\}?\s*\$\s*\)?"
+    r"|(?P<plain>\d{1,3})\s*['′’]\s*\))\s+(?=\S)"
+)
 LETTER_ORDINALS = {
     letter: index
     for index, variants in enumerate(("aа", "bбь", "cвс", "dг", "eд", "fе", "gж", "hз"), 1)
@@ -363,6 +367,11 @@ def item_key(match):
 
 
 def next_list_item(text, previous, expected):
+    prime = PRIMED_LIST_ITEM.match(text)
+    if prime and expected is not None and expected[1:] == ("number", ")"):
+        number = int(prime["latex"] or prime["plain"])
+        if number == expected[0] - 1:
+            return expected
     masked = INLINE_MATH.sub(lambda m: "\ufffc" * len(m[0]), text)
     items = sorted(
         [*LIST_ITEM.finditer(masked), *INLINE_LIST_ITEM.finditer(masked)],
@@ -391,7 +400,7 @@ def list_continues(blocks, start, limit, starts, expected):
         text = block.get("text", "").strip()
         if i in starts or block.get("text_level"):
             break
-        if block["type"] == "discarded" or not text:
+        if block["type"] in {"discarded", "image"} or not text:
             continue
         if block["type"] == "equation":
             continue
@@ -536,7 +545,7 @@ def assemble(blocks, nodes, objects):
                 if i in starts:
                     reason = "next_object"
                     break
-                if block["type"] == "discarded":
+                if block["type"] in {"discarded", "image"}:
                     continue
                 if block["type"] not in {"text", "equation"}:
                     reason = "non_text"
@@ -559,7 +568,6 @@ def assemble(blocks, nodes, objects):
                     list_item is None and expected is None
                     and block["type"] == "text" and not block.get("text_level")
                     and LIST_ITEM.match(text)
-                    and not previous_prose.endswith((".", "!", "?"))
                     and (candidate := next_list_item(text, ":", None))
                     and (candidate[0] > 2 or list_continues(blocks, i + 1, limit, starts, candidate))
                 ):
