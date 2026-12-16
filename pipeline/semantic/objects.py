@@ -302,6 +302,10 @@ ITEM = re.compile(r"(?:^|\s)([a-hа-вьс])\)", re.I)
 LIST_ITEM = re.compile(
     r"(?im)^[ \t]*(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])(?P<style>\),?|\.)[ \t]+(?=\S)"
 )
+INLINE_LIST_ITEM = re.compile(
+    r"(?i)(?<=[.;:,])[ \t]+(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])"
+    r"(?P<style>\),?)[ \t]+(?=\S)"
+)
 LETTER_ORDINALS = {
     letter: index
     for index, variants in enumerate(("aа", "bбь", "cвс", "dг", "eд", "fе", "gж", "hз"), 1)
@@ -328,7 +332,7 @@ def proof_offset(text):
 
 
 LIST_INTRO = re.compile(
-    r"(?::|\b(?:[тt][оo]г[дd][аa]|имеем|получаем|следующее|(?:выполняются|справедливы|верны)\s+"
+    r"(?::|\b(?:[тt][оo][гg][дd][аa]?|имеем|получаем|следующее|(?:выполняются|справедливы|верны)\s+"
     r"следующие\s+(?:условия|утверждения|свойства|случаи|пункты))\b[.!]?)\s*$",
     re.I,
 )
@@ -343,12 +347,17 @@ def item_key(match):
 
 
 def next_list_item(text, previous, expected):
-    items = list(LIST_ITEM.finditer(text))
-    if not items or items[0].start() != 0:
+    masked = INLINE_MATH.sub(lambda m: " " * len(m[0]), text)
+    items = sorted(
+        [*LIST_ITEM.finditer(masked), *INLINE_LIST_ITEM.finditer(masked)],
+        key=lambda item: item.start("ordinal"),
+    )
+    if not items:
         return None
     number, family, punctuation = item_key(items[0])
     if expected is None:
-        if number != 1 or not LIST_INTRO.search(previous):
+        intro = text[:items[0].start("ordinal")].rstrip() or previous
+        if number != 1 or not LIST_INTRO.search(intro):
             return None
     elif expected != (number, family, punctuation):
         return None
@@ -372,8 +381,10 @@ def list_continues(blocks, start, limit, starts, expected):
             continue
         if block["type"] != "text" or STOP.match(text) or proof_offset(text) is not None:
             break
+        if next_list_item(text, "", expected) is not None:
+            return True
         if LIST_ITEM.match(text):
-            return next_list_item(text, "", expected) is not None
+            break
         if not (
             text[0].islower()
             or CONTINUE.match(text)
@@ -517,6 +528,7 @@ def assemble(blocks, nodes, objects):
                 list_item = (
                     next_list_item(text, previous, expected)
                     if block["type"] == "text" and not block.get("text_level")
+                    and not STOP.match(text) and not NOTE_HEADING.match(text)
                     else None
                 )
                 if list_item is not None:
