@@ -8,6 +8,7 @@ from pypdf import PdfReader, PdfWriter, Transformation
 from reportlab.pdfgen import canvas
 
 from paths import BOOKS_DIR, OCR_DIR, PREVIEW_DIR
+from scripts._book import book_id
 
 
 def draw_preview(pdf: Path, extraction: Path, output: Path) -> None:
@@ -57,17 +58,17 @@ def draw_preview(pdf: Path, extraction: Path, output: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    _ = parser.add_argument("book", help="PDF filename in data/books/")
+    _ = parser.add_argument("book", type=book_id, help="Book ID, such as zorich1")
     _ = parser.add_argument(
         "--json", dest="extraction", type=Path, help="Override the content list path"
     )
     _ = parser.add_argument(
         "--output",
         type=Path,
-        help="Preview PDF path (default: data/preview/<book>.pdf)",
+        help="Preview PDF path (default: data/preview/ocr/<book>.pdf)",
     )
     args = parser.parse_args()
-    book = Path(cast(str, args.book))
+    book = Path(f"{args.book}.pdf")
     pdf = (BOOKS_DIR / book).resolve()
     if (
         book.name != str(book)

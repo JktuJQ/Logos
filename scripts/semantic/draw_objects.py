@@ -3,12 +3,20 @@ import json
 import subprocess
 from collections import defaultdict
 from pathlib import Path
+from typing import cast
 
 import pymupdf
 
-from paths import PREVIEW_DIR, SEMANTIC_DIR
+from paths import BOOKS_DIR, PREVIEW_DIR, SEMANTIC_DIR
+from scripts._book import book_id
 
 COLORS = {
+    "figure": (0.36, 0.29, 0.50),
+    "remark": (0.38, 0.26, 0.58),
+    "solution": (0.25, 0.39, 0.22),
+    "hint": (0.50, 0.32, 0.08),
+    "explanation": (0.50, 0.32, 0.08),
+    "example": (0.10, 0.46, 0.44),
     "definition": (0.10, 0.36, 0.76),
     "theorem": (0.61, 0.20, 0.18),
     "lemma": (0.12, 0.48, 0.31),
@@ -159,7 +167,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="Draw mathematical objects on the source PDF"
     )
-    parser.add_argument("pdf", type=Path)
-    parser.add_argument("directory", type=Path, nargs="?")
+    _ = parser.add_argument("book", type=book_id, help="Book ID, such as zorich1")
+    _ = parser.add_argument(
+        "--directory", type=Path, help="Override the semantic output directory"
+    )
     args = parser.parse_args()
-    draw_objects(args.pdf, args.directory or SEMANTIC_DIR / args.pdf.stem)
+    book = cast(str, args.book)
+    pdf = (BOOKS_DIR / f"{book}.pdf").resolve()
+    if pdf.parent != BOOKS_DIR.resolve() or not pdf.is_file():
+        parser.error("Specify a book with a PDF in data/books/")
+    _ = draw_objects(pdf, cast(Path | None, args.directory) or SEMANTIC_DIR / book)

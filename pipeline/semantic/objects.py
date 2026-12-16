@@ -7,6 +7,10 @@ from .blocks import Block
 
 
 LABELS = {
+    "упражнение": ("exercise", "Упражнение"),
+    "замечание": ("remark", "Замечание"),
+    "решение": ("solution", "Решение"),
+    "пример": ("example", "Пример"),
     "аксиома": ("axiom", "Аксиома"),
     "определение": ("definition", "Определение"),
     "опредепение": ("definition", "Определение"),
@@ -62,6 +66,11 @@ AXIOM = re.compile(
     r"\s*\}?\s*\$|(?P<plain>\d+)[ \t]*[°º.]?))[ \t]*"
     r"а[ \t]*к[ \t]*с[ \t]*и[ \t]*о[ \t]*м[ \t]*а[ \t]+(?P<title>[^.!?:\n]{1,100})(?=[.:])"
 )
+NAMED_THEOREM = re.compile(
+    r"(?im)^[ \t]*(?P<number>\d+(?:[ \t]*\.[ \t]*\d+)+)[ \t]*\.[ \t]*"
+    r"(?P<title>(?:критерий|признак|принцип|закон|правило|формула)"
+    r"[ \t]+[^.!?:\n]{1,100})[.:][ \t]*(?=\S)"
+)
 TITLE = re.compile(r"^[^\S\n]*\(([^()\n]{1,160})\)")
 
 
@@ -75,6 +84,9 @@ def object_starts(text, exercises):
         )
         title = TITLE.match(text[match.end() :])
         starts[offset] = (offset, kind, number, label, title[1] if title else None)
+    for match in re.finditer(r"(?im)(?<=[.!?])[ \t]+(?P<label>решение)[ \t]*[.:]", text):
+        offset = match.start("label")
+        starts.setdefault(offset, (offset, "solution", None, "Решение", None))
     for pattern in (PREFIXED_LABEL, NAMED_LABEL):
         for match in pattern.finditer(text):
             kind, label = LABELS[match["label"].lower()]
@@ -82,6 +94,11 @@ def object_starts(text, exercises):
             starts.setdefault(
                 offset, (offset, kind, None, label, match["title"].strip())
             )
+    for match in NAMED_THEOREM.finditer(text):
+        number = re.sub(r"\s+", "", match["number"])
+        starts.setdefault(
+            match.start("number"), (match.start("number"), "theorem", number, "Теорема", match["title"].strip())
+        )
     for match in AXIOM.finditer(text):
         number = match["latex"] or match["plain"]
         offset = match.start("marker")
@@ -113,8 +130,8 @@ def increasing_exercises(candidates):
     endpoints = []
     previous = {}
     for block_id, starts in candidates.items():
-        for offset, kind, number, _, _ in starts:
-            if kind != "exercise":
+        for offset, kind, number, label, _ in starts:
+            if kind != "exercise" or label != "Задача":
                 continue
             value = tuple(map(int, number.split(".")))
             position = bisect_left(ordered, value)
@@ -141,8 +158,8 @@ def latex_exercises(blocks, parents, candidates, accepted):
     anchors = sorted(
         ((block_id, offset), tuple(map(int, number.split("."))))
         for block_id, starts in candidates.items()
-        for offset, kind, number, _, _ in starts
-        if kind == "exercise" and (block_id, offset) in accepted
+        for offset, kind, number, label, _ in starts
+        if kind == "exercise" and label == "Задача" and (block_id, offset) in accepted
     )
     locations = [location for location, _ in anchors]
     found = {}
@@ -229,7 +246,7 @@ def detect_objects(blocks, structure, exercises=False):
         starts = [
             start
             for start in candidates[block_id]
-            if start[1] != "exercise" or (block_id, start[0]) in accepted
+            if start[3] != "Задача" or (block_id, start[0]) in accepted
         ]
 
         for index, (offset, kind, number, label, title) in enumerate(starts):
@@ -258,7 +275,7 @@ def detect_objects(blocks, structure, exercises=False):
                         )
             objects.append(
                 {
-                    "id": f"{block_id}:{offset}",
+                    "id": f"{block_id}:{offset}" + (":remark" if kind == "remark" else ""),
                     "type": kind,
                     "label": f"{label} {number}" if number else label,
                     "number": number,
@@ -271,6 +288,12 @@ def detect_objects(blocks, structure, exercises=False):
             )
     return objects
 
+
+NOTE_HEADING = re.compile(
+    r"^\s*(?P<label>у[ \t]*к[ \t]*а[ \t]*з[ \t]*а[ \t]*н[ \t]*и[ \t]*е|"
+    r"п[ \t]*о[ \t]*я[ \t]*с[ \t]*н[ \t]*е[ \t]*н[ \t]*и[ \t]*е)\s*(?:[.:]|$)",
+    re.I,
+)
 
 STOP = re.compile(
     r"^(?:Доказательство|Докажем|Покажем|Проверим|Действительно|В самом деле|"
@@ -292,7 +315,22 @@ CONTINUE = re.compile(
     re.I,
 )
 ITEM = re.compile(r"(?:^|\s)([a-hа-вьс])\)", re.I)
-NUMBERED_ITEM = re.compile(r"(?m)^[ \t]*(\d{1,3})(\),?|\.)[ \t]+(?=\S)")
+LIST_ITEM = re.compile(
+    r"(?im)^[ \t]*(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])(?P<style>\),?|\.)[ \t]+(?=\S)"
+)
+INLINE_LIST_ITEM = re.compile(
+    r"(?i)(?<=[.;:,])[ \t]+(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])"
+    r"(?P<style>\),?)[ \t]+(?=\S)"
+)
+PRIMED_LIST_ITEM = re.compile(
+    r"^\s*(?:\$\s*(?P<latex>\d{1,3})\s*\^\s*\{?\s*\\prime\s*\}?\s*\$\s*\)?"
+    r"|(?P<plain>\d{1,3})\s*['′’]\s*\))\s+(?=\S)"
+)
+LETTER_ORDINALS = {
+    letter: index
+    for index, variants in enumerate(("aа", "bбь", "cвс", "dг", "eд", "fе", "gж", "hз"), 1)
+    for letter in variants
+}
 MATH_ITEM = re.compile(
     r"^\$\s*(?:\d+\s*\^\s*\{\s*\\circ|\\(?:alpha|beta)\s*_|\\mathrm\s*\{\s*a\s*\}\s*\^)"
 )
@@ -314,31 +352,75 @@ def proof_offset(text):
 
 
 LIST_INTRO = re.compile(
-    r"(?::|\b(?:[тt][оo]г[дd][аa]|(?:выполняются|справедливы)\s+"
-    r"следующие\s+(?:условия|утверждения|свойства))\b[.!]?)\s*$",
+    r"(?::|\b(?:[тt][оo]г[дd][аa]|имеем|получаем|следующее|(?:выполняются|справедливы|верны)\s+"
+    r"следующие\s+(?:условия|утверждения|свойства|случаи|пункты))\b[.!]?)\s*$",
     re.I,
 )
 
 
+def item_key(match):
+    ordinal = match["ordinal"].lower()
+    punctuation = match["style"].rstrip(",")
+    if ordinal.isdecimal():
+        return int(ordinal), "number", punctuation
+    return LETTER_ORDINALS[ordinal], "letter", punctuation
+
+
 def next_list_item(text, previous, expected):
-    match = NUMBERED_ITEM.match(text)
-    if match is None:
+    prime = PRIMED_LIST_ITEM.match(text)
+    if prime and expected is not None and expected[1:] == ("number", ")"):
+        number = int(prime["latex"] or prime["plain"])
+        if number == expected[0] - 1:
+            return expected
+    masked = INLINE_MATH.sub(lambda m: "\ufffc" * len(m[0]), text)
+    items = sorted(
+        [*LIST_ITEM.finditer(masked), *INLINE_LIST_ITEM.finditer(masked)],
+        key=lambda item: item.start("ordinal"),
+    )
+    if not items:
         return None
-    number, style = int(match[1]), match[2].rstrip(",")
+    number, family, punctuation = item_key(items[0])
     if expected is None:
-        if number != 1 or not LIST_INTRO.search(previous):
+        intro = text[:items[0].start("ordinal")].rstrip() or previous
+        if number != 1 or not LIST_INTRO.search(intro):
             return None
-    elif expected != (number, style):
+    elif expected != (number, family, punctuation):
         return None
-    for following in list(NUMBERED_ITEM.finditer(text))[1:]:
-        if (int(following[1]), following[2].rstrip(",")) != (number + 1, style):
+    for following in items[1:]:
+        if item_key(following) != (number + 1, family, punctuation):
             break
         number += 1
-    return number + 1, style
+    return number + 1, family, punctuation
+
+
+def list_continues(blocks, start, limit, starts, expected):
+    """Look past a few continuation blocks for the next item in an open list."""
+    for i in range(start, min(limit, start + 4)):
+        block = blocks[i]
+        text = block.get("text", "").strip()
+        if i in starts or block.get("text_level"):
+            break
+        if block["type"] in {"discarded", "image"} or not text:
+            continue
+        if block["type"] == "equation":
+            continue
+        if block["type"] != "text" or STOP.match(text) or proof_offset(text) is not None:
+            break
+        if next_list_item(text, "", expected) is not None:
+            return True
+        if LIST_ITEM.match(text):
+            break
+        if not (
+            text[0].islower()
+            or CONTINUE.match(text)
+            or re.match(r"^(?:Если|Пусть|Для|В этом случае|Отсюда|Следовательно)\b", text)
+        ):
+            break
+    return False
 
 
 def opening_list(text):
-    heading = LABEL.match(text) or PREFIXED_LABEL.match(text) or NAMED_LABEL.match(text)
+    heading = LABEL.match(text) or PREFIXED_LABEL.match(text) or NAMED_LABEL.match(text) or NAMED_THEOREM.match(text)
     if heading is None:
         return None
     tail = text[heading.end() :]
@@ -355,7 +437,7 @@ def decision(previous, block, seen_items):
     text = block["text"].strip()
     if block["type"] == "equation":
         return "join"
-    if STOP.match(text) or PROOF_HEADING.match(text) or PROOF_START.match(text):
+    if STOP.match(text) or NOTE_HEADING.match(text) or PROOF_HEADING.match(text) or PROOF_START.match(text):
         return "explicit_stop"
     if block.get("text_level") or re.match(r"^\d+\.\s+[А-ЯЁ]", text):
         return "heading"
@@ -433,7 +515,7 @@ def assemble(blocks, nodes, objects):
         if axiom_list:
             spans.extend(axiom_list)
             reason = "explicit_stop"
-        elif obj["type"] == "exercise":
+        elif obj.get("detection_source") == "latex_row":
             spans = obj["spans"]
             reason = "exercise_fragment"
         elif REFERENCE.match(initial):
@@ -445,15 +527,25 @@ def assemble(blocks, nodes, objects):
             reason = "next_object"
         else:
             previous = initial.strip()
+            previous_prose = previous
+            heading = LABEL.match(initial)
+            if heading:
+                tail = initial[heading.end():]
+                title = TITLE.match(tail)
+                if title:
+                    tail = tail[title.end():]
+                if not tail.strip(" .:"):
+                    previous = ":"
             seen_items = bool(ITEM.search(initial))
             expected = opening_list(initial)
+            last_item = len(spans)
             limit = nodes[obj["parent_id"]]["end_block_exclusive"]
             for i in range(index + 1, limit):
                 block = blocks[i]
                 if i in starts:
                     reason = "next_object"
                     break
-                if block["type"] == "discarded":
+                if block["type"] in {"discarded", "image"}:
                     continue
                 if block["type"] not in {"text", "equation"}:
                     reason = "non_text"
@@ -464,18 +556,50 @@ def assemble(blocks, nodes, objects):
                     reason = "length_limit"
                     break
                 text = block["text"].strip()
+                if len(spans) - last_item >= 4:
+                    expected = None
                 list_item = (
                     next_list_item(text, previous, expected)
                     if block["type"] == "text" and not block.get("text_level")
+                    and not STOP.match(text) and not NOTE_HEADING.match(text)
                     else None
                 )
+                if (
+                    list_item is None and expected is None
+                    and block["type"] == "text" and not block.get("text_level")
+                    and LIST_ITEM.match(text)
+                    and (candidate := next_list_item(text, ":", None))
+                    and (candidate[0] > 2 or list_continues(blocks, i + 1, limit, starts, candidate))
+                ):
+                    list_item = candidate
                 if list_item is not None:
                     expected = list_item
+                    last_item = len(spans) + 1
                     reason = "join"
-                elif NUMBERED_ITEM.match(text) and expected is not None:
-                    reason = "list_restart"
+                elif expected is not None and (item := LIST_ITEM.match(text)):
+                    if (
+                        expected[1] == "number"
+                        and item_key(item)[:2] == (1, "letter")
+                        and re.search(r"\b(?:что|[uи][mт][oо])[:,]?\s*$", previous_prose, re.I)
+                    ):
+                        reason = "join"
+                    else:
+                        reason = "list_restart"
                 else:
                     reason = decision(previous, block, seen_items)
+                    if (
+                        reason == "sentence_end"
+                        and blocks[spans[-1]["block_id"]]["type"] == "equation"
+                        and not previous_prose.endswith((".", "!", "?"))
+                        and LOWERCASE_CONTINUATION.match(text)
+                    ):
+                        reason = "join"
+                    if (
+                        reason in {"sentence_end", "uncertain"}
+                        and expected is not None
+                        and list_continues(blocks, i, limit, starts, expected)
+                    ):
+                        reason = "join"
                 if reason != "join":
                     break
                 raw = block["text"]
@@ -487,6 +611,8 @@ def assemble(blocks, nodes, objects):
                     reason = "explicit_stop"
                     break
                 previous = content(block)
+                if block["type"] == "text":
+                    previous_prose = previous
                 seen_items = seen_items or bool(ITEM.search(previous))
             else:
                 reason = "section_end"
@@ -525,7 +651,7 @@ DEFINITION_CUE = re.compile(
     r"\s+(?:[а-яё][а-яё-]{2,}|[«„“\"]|\$(?!\$))",
     re.I,
 )
-SENTENCE = re.compile(r"(?<!\d)[.!?](?=\s|[А-ЯЁ]|$)")
+SENTENCE = re.compile(r"(?<!\d)(?:[!?]|(?<!(?i:[рp]и[сc]))\.)(?=\s|[А-ЯЁ]|$)")
 LOWERCASE_CONTINUATION = re.compile(r"^\s*[а-яё]+\b")
 
 
@@ -606,9 +732,55 @@ def definition_after_formula(blocks, i, limit):
     ]
 
 
+CONDITIONAL_CONTINUATION = re.compile(
+    r"^\s*(?:т\s*\.\s*е\s*\.|то есть|то\b)", re.I
+)
+CONDITION_START = re.compile(r"^\s*(?:[А-ЯЁ][а-яё-]+\.\s+)?если\b", re.I)
+
+
+def definition_prefix(blocks, index, section_start, occupied, clause):
+    if not LOWERCASE_CONTINUATION.match(clause):
+        return []
+    formulas = []
+    for i in range(index - 1, max(section_start, index - 5), -1):
+        block = blocks[i]
+        if i in occupied:
+            break
+        if block["type"] == "discarded":
+            continue
+        text = block.get("text", "").rstrip()
+        if not text:
+            break
+        if block["type"] == "equation":
+            formulas.append({"block_id": i, "start": 0, "end": len(text)})
+            continue
+        if (
+            block["type"] != "text"
+            or block.get("text_level")
+            or object_starts(text, False)
+            or STOP.match(text.lstrip())
+            or DEFINITION_CUE.search(text)
+            or text.endswith((".", "!", "?"))
+        ):
+            break
+        start = 0
+        if not CONDITION_START.match(text):
+            masked = INLINE_MATH.sub(lambda m: " " * len(m[0]), text)
+            ends = list(SENTENCE.finditer(masked))
+            if ends:
+                end = ends[-1].end()
+                start = end + len(text[end:]) - len(text[end:].lstrip())
+        return [{"block_id": i, "start": start, "end": len(text)}, *reversed(formulas)]
+    return []
+
+
 def implicit_definitions(blocks, nodes, existing):
     sections = [node for node in nodes if node["type"] == "section"]
-    occupied = {span["block_id"] for obj in existing for span in obj["spans"]}
+    occupied = {
+        span["block_id"]
+        for obj in existing if obj["type"] not in {"example", "remark"}
+        for span in obj["spans"]
+    }
     exercises = {}
     for section in sections:
         exercises[section["id"]] = next(
@@ -691,11 +863,10 @@ def implicit_definitions(blocks, nodes, existing):
             else []
         )
         if (
-
             cue
             and left == 0
             and i >= section["start_block"] + 3
-            and re.match(r"^\s*(?:т\s*\.\s*е\s*\.|то есть|то\b)", clause, re.I)
+            and CONDITIONAL_CONTINUATION.match(clause)
             and blocks[i - 1]["type"] == "equation"
             and blocks[i - 2]["type"] == "text"
             and re.match(r"^\s*если\b", blocks[i - 2]["text"], re.I)
@@ -729,6 +900,9 @@ def implicit_definitions(blocks, nodes, existing):
                     "end": len(blocks[i - 1]["text"].rstrip()),
                 },
             ]
+        anchor = prefix[0] if prefix else {"block_id": i, "start": left}
+        if cue and left == 0 and not prefix:
+            prefix = definition_prefix(blocks, i, section["start_block"], occupied, clause)
         spans = prefix + [{"block_id": i, "start": left, "end": right}] + suffix
         if stop is None and not suffix:
             extend_definition(blocks, spans, exercises[section["id"]], occupied)
@@ -738,7 +912,7 @@ def implicit_definitions(blocks, nodes, existing):
             continue
         start = spans[0]
         obj = {
-            "id": f"{start['block_id']}:{start['start']}",
+            "id": f"{anchor['block_id']}:{anchor['start']}",
             "type": "definition",
             "label": "Определение",
             "parent_id": section["id"],
@@ -761,6 +935,63 @@ def implicit_definitions(blocks, nodes, existing):
             )
         results.append(obj)
         occupied.update(s["block_id"] for s in spans)
+    return results
+
+
+DEFINITION_CONVENTION = re.compile(
+    r"\b(?:говорят|будем\s+(?:говорить|называть)|"
+    r"(?:условимся|договоримся)\s+(?:говорить|считать)|"
+    r"принято\s+говорить)\s*,\s*ч[тt][оo]\b",
+    re.I,
+)
+DEFINITION_CRITERION = re.compile(
+    r"\b(?:[еe][сc][лl][иi]|тогда\s+и\s+только\s+тогда|"
+    r"в\s+том\s+и\s+только\s+том\s+случае)\b",
+    re.I,
+)
+
+
+def convention_definitions(blocks, nodes, existing):
+    parents = section_ids(len(blocks), nodes, set(), blocks)
+    occupied = defaultdict(list)
+    for obj in existing:
+        if obj["type"] not in {"example", "remark"}:
+            for span in obj["spans"]:
+                occupied[span["block_id"]].append((span["start"], span["end"]))
+    results = []
+    for i, block in enumerate(blocks):
+        parent = parents[i]
+        if parent is None or block["type"] != "text":
+            continue
+        text = block.get("text", "")
+        masked = INLINE_MATH.sub(lambda m: " " * len(m[0]), text)
+        masked = re.sub(
+            r"\bт\s*\.\s*[едп]\s*\.", lambda m: " " * len(m[0]), masked, flags=re.I
+        )
+        boundaries = [match.end() for match in SENTENCE.finditer(masked)]
+        for marker in DEFINITION_CONVENTION.finditer(masked):
+            sentence = bisect_left(boundaries, marker.start() + 1)
+            left = boundaries[sentence - 1] if sentence else 0
+            right = boundaries[sentence] if sentence < len(boundaries) else len(text.rstrip())
+            left += len(text[left:]) - len(text[left:].lstrip())
+            if any(a < right and left < b for a, b in occupied[i]):
+                continue
+            clause = text[left:right]
+            if not DEFINITION_CRITERION.search(masked[left:right]) or not INLINE_MATH.search(clause):
+                continue
+            spans = [{"block_id": i, "start": left, "end": right}]
+            if sentence == len(boundaries):
+                extend_definition(blocks, spans, nodes[parent]["end_block_exclusive"], occupied.keys())
+            for span in spans:
+                occupied[span["block_id"]].append((span["start"], span["end"]))
+            results.append({
+                "id": f"{i}:{left}", "type": "definition", "label": "Определение",
+                "parent_id": parent, "page_idx": block["page_idx"],
+                "end_page_idx": blocks[spans[-1]["block_id"]]["page_idx"],
+                "spans": spans, "boundary_status": "estimated",
+                "stop_reason": "definition_convention",
+                "text": "\n".join(blocks[s["block_id"]]["text"][s["start"]:s["end"]] for s in spans),
+            })
     return results
 
 
@@ -837,7 +1068,7 @@ def collect_proofs(blocks, nodes, statements):
                     break
                 start += len(part) - len(part.lstrip())
                 part = part.lstrip()
-            elif AFTER_PROOF.match(part):
+            elif AFTER_PROOF.match(part) or NOTE_HEADING.match(part):
                 break
             marker = PROOF_END.search(part)
             ocr_end = block["type"] == "equation" and OCR_PROOF_END.search(part)
@@ -882,6 +1113,202 @@ def collect_proofs(blocks, nodes, statements):
     return proofs
 
 
+EXAMPLE_SERIES = re.compile(
+    r"^\s*(?:(?P<number>\d+(?:\.\d+)*)\.\s*)?п[ \t]*р[ \t]*и[ \t]*м[ \t]*е[ \t]*р[ \t]*ы\b[ \t]*[.:]?[ \t]*",
+    re.I,
+)
+EXERCISE_HEADING = re.compile(r"^(?:\d+(?:\.\d+)*\.\s*)?(?:упражнени[ея]|задач[аи])\b", re.I)
+
+
+def example_series(blocks, nodes, existing):
+    parents = section_ids(len(blocks), nodes, set(), blocks)
+    starts = {obj["spans"][0]["block_id"] for obj in existing}
+    examples = []
+    for i, block in enumerate(blocks):
+        parent = parents[i]
+        if parent is None or block["type"] != "text":
+            continue
+        heading_text = block.get("text", "").rstrip()
+        heading = EXAMPLE_SERIES.match(heading_text)
+        if heading is None:
+            continue
+        pending = []
+        items = []
+        expected = None
+        tail = heading_text[heading.end():].lstrip()
+        if tail:
+            expected = next_list_item(tail, ":", None)
+            if expected is None:
+                continue
+            items.append([{"block_id": i, "start": 0, "end": len(heading_text)}])
+        limit = nodes[parent]["end_block_exclusive"]
+        for j in range(i + 1, min(limit, i + 48)):
+            part = blocks[j]
+            text = part.get("text", "").rstrip()
+            if part["type"] == "discarded" or not text:
+                continue
+            if (
+                parents[j] != parent or j in starts or part.get("text_level")
+                or part["type"] not in {"text", "equation"}
+                or (part["type"] == "text" and (
+                    EXERCISE_HEADING.match(text.lstrip()) or STOP.match(text.lstrip())
+                ))
+            ):
+                break
+            span = {"block_id": j, "start": 0, "end": len(text)}
+            marker = LIST_ITEM.match(text) if part["type"] == "text" else None
+            if marker:
+                key = item_key(marker)
+                if key != (expected or (1, key[1], key[2])):
+                    break
+                if items:
+                    items[-1].extend(pending)
+                pending = []
+                items.append([span])
+                expected = (key[0] + 1, key[1], key[2])
+            elif not items or len(pending) >= 8:
+                break
+            else:
+                pending.append(span)
+        if len(items) < 2:
+            continue
+        # A following numbered item confirms the full extent of its predecessor.
+        # The last item uses the usual statement-boundary rules.
+        for position, spans in enumerate(items, 1):
+            first = spans[0]["block_id"]
+            series = heading["number"]
+            label = f"Пример {series} ({position})" if series else f"Пример {position}"
+            obj = {
+                "id": f"{first}:example", "type": "example", "label": label,
+                "parent_id": parent, "page_idx": blocks[first]["page_idx"],
+                "spans": spans, "title": None,
+            }
+            if position == len(items):
+                for span in pending:
+                    previous = content(blocks[spans[-1]["block_id"]])
+                    if decision(previous, blocks[span["block_id"]], False) != "join":
+                        break
+                    spans.append(span)
+            obj.update(
+                end_page_idx=blocks[spans[-1]["block_id"]]["page_idx"],
+                text="\n".join(blocks[s["block_id"]]["text"][:s["end"]] for s in spans),
+                boundary_status="estimated",
+                stop_reason="example_series",
+            )
+            examples.append(obj)
+    return examples
+
+
+def separate_series_definitions(blocks, examples, definitions):
+    by_block = defaultdict(list)
+    for definition in definitions:
+        for span in definition["spans"]:
+            by_block[span["block_id"]].append((span["start"], span["end"]))
+    for example in examples:
+        spans = []
+        for span in example["spans"]:
+            block = blocks[span["block_id"]]
+            left, right = span["start"], span["end"]
+            for start, end in sorted(by_block[span["block_id"]]):
+                if start >= right:
+                    break
+                if left < start and block["text"][left:start].strip():
+                    spans.append({**span, "start": left, "end": start})
+                left = max(left, end)
+            if left < right and block["text"][left:right].strip():
+                spans.append({**span, "start": left})
+        if spans:
+            example.update(
+                spans=spans,
+                page_idx=blocks[spans[0]["block_id"]]["page_idx"],
+                end_page_idx=blocks[spans[-1]["block_id"]]["page_idx"],
+                text="\n".join(
+                    blocks[s["block_id"]]["text"][s["start"]:s["end"]] for s in spans
+                ),
+            )
+
+
+def collect_notes(blocks, nodes, objects):
+    parents = section_ids(len(blocks), nodes, set(), blocks)
+    occupied = {span["block_id"] for obj in objects for span in obj["spans"]}
+    by_end = defaultdict(list)
+    for obj in objects:
+        if obj.get("stop_reason") != "possible_reference":
+            by_end[obj["spans"][-1]["block_id"]].append(obj)
+
+    notes = []
+    owner = None
+    current = None
+    for i, block in enumerate(blocks):
+        text = block.get("text", "").strip()
+        if i in occupied:
+            current = None
+            endings = by_end[i]
+            owner = max(
+                endings,
+                key=lambda obj: (obj["type"] == "proof", obj["spans"][-1]["end"]),
+                default=None,
+            )
+            continue
+        if block["type"] == "discarded" or not text:
+            continue
+        if owner is None or parents[i] != owner["parent_id"]:
+            current = owner = None
+            continue
+        heading = NOTE_HEADING.match(text) if block["type"] == "text" else None
+        if heading:
+            label = "".join(heading["label"].lower().split()).capitalize()
+            current = {
+                "id": f"{i}:note", "type": "hint" if label == "Указание" else "explanation",
+                "label": label, "parent_id": owner["parent_id"],
+                "note_of": owner.get("proof_of", owner["id"]),
+                "page_idx": block["page_idx"], "spans": [],
+                "boundary_status": "estimated", "stop_reason": "note_heading",
+            }
+            notes.append(current)
+        elif (
+            current is None
+            or block["type"] not in {"text", "equation"}
+            or EXERCISE_HEADING.match(text)
+            or decision(content(blocks[current["spans"][-1]["block_id"]]), block, False) != "join"
+        ):
+            current = owner = None
+            continue
+        current["spans"].append({"block_id": i, "start": 0, "end": len(block["text"].rstrip())})
+        current["end_page_idx"] = block["page_idx"]
+    for note in notes:
+        note["text"] = "\n".join(blocks[s["block_id"]]["text"][:s["end"]] for s in note["spans"])
+    return notes
+
+
+def attach_solutions(blocks, objects):
+    by_end = defaultdict(list)
+    for obj in objects:
+        by_end[obj["spans"][-1]["block_id"]].append(obj)
+    by_id = {obj["id"]: obj for obj in objects}
+    for solution in objects:
+        if solution["type"] != "solution":
+            continue
+        first = solution["spans"][0]
+        index = first["block_id"]
+        if not blocks[index]["text"][:first["start"]].strip():
+            index -= 1
+            while index >= 0 and (
+                blocks[index]["type"] == "discarded" or not blocks[index].get("text", "").strip()
+            ):
+                index -= 1
+        candidates = [
+            obj for obj in by_end[index]
+            if obj["parent_id"] == solution["parent_id"]
+            and (index < first["block_id"] or obj["spans"][-1]["end"] <= first["start"])
+        ]
+        if candidates:
+            preceding = max(candidates, key=lambda obj: obj["spans"][-1]["end"])
+            exercise = by_id.get(preceding.get("note_of"), preceding)
+            if exercise["type"] == "exercise":
+                solution["solution_of"] = exercise["id"]
+
+
 def extract_objects(
     blocks: list[Block],
     structure: dict[str, Any],
@@ -891,8 +1318,14 @@ def extract_objects(
     candidates = detect_objects(blocks, structure, exercises=exercises)
     nodes = structure["nodes"]
     objects = assemble(blocks, nodes, candidates)
-    objects += implicit_definitions(blocks, nodes, objects)
+    examples = example_series(blocks, nodes, candidates)
+    definitions = implicit_definitions(blocks, nodes, objects)
+    separate_series_definitions(blocks, examples, definitions)
+    objects += examples + definitions
     objects += collect_proofs(blocks, nodes, objects)
+    objects += collect_notes(blocks, nodes, objects)
+    objects += convention_definitions(blocks, nodes, objects)
+    attach_solutions(blocks, objects)
     objects.sort(
         key=lambda obj: (obj["spans"][0]["block_id"], obj["spans"][0]["start"])
     )

@@ -69,9 +69,9 @@ def main() -> None:
         ensure_neo4j()
         download_pdf(args.url, filename)
         device = ["--device", args.device] if args.device else []
-        run_stage("scripts.ocr.extract", filename, "--lang", args.lang, *device)
+        run_stage("scripts.ocr.extract", book, "--lang", args.lang, *device)
         exercises = ["--exercises"] if args.exercises else []
-        run_stage("scripts.semantic.transform", filename, *exercises)
+        run_stage("scripts.semantic.transform", book, *exercises)
         title = ["--title", args.title] if args.title else []
         run_stage("scripts.graph.load_graph", book, *title)
         run_stage("scripts.graph.viewer", "--port", str(args.port))

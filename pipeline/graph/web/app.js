@@ -28,6 +28,26 @@ function appendFormulas(container, formulas) {
   }
   container.append(list);
 }
+function figureImage(figure) {
+  const image = element('img', undefined, 'figure-image');
+  image.alt = figure.label;
+  image.loading = 'lazy';
+  image.src = '/figure.png?' + new URLSearchParams({book: $('library').value, id: figure.id});
+  return image;
+}
+function appendFigures(container, figures) {
+  if (!figures?.length) return;
+  const details = element('details');
+  details.append(element('summary', 'Рисунки по ссылкам · ' + figures.length));
+  for (const figure of figures) {
+    const link = element('button', figure.label, 'object');
+    link.onclick = () => show(figure.id);
+    const item = element('div');
+    item.append(link, figureImage(figure));
+    details.append(item);
+  }
+  container.append(details);
+}
 async function load(path) {
   const response = await fetch(path);
   if (!response.ok) throw Error('Ошибка загрузки данных · ' + response.status);
@@ -47,7 +67,7 @@ async function show(id) {
     const path = [];
     for (let section = sections.get(obj.parent_id); section; section = sections.get(section.parent_id))
       path.unshift(section.title);
-    const statement = element('div', obj.display_text || obj.text);
+    const statement = obj.type === 'figure' ? figureImage(obj) : element('div', obj.display_text || obj.text);
     statement.id = 'statement';
     const sourceLink = pdfLink(obj.page_idx, 'Показать в PDF', obj.pdf_center_y);
     sourceLink.className = 'pdf-link';
@@ -55,12 +75,14 @@ async function show(id) {
     $('detail').replaceChildren(element('div', path.join(' / '), 'trail'),
       element('h2', title(obj)), statement, sourceLink);
     appendFormulas($('detail'), obj.formulas);
-    for (const proof of obj.proofs || []) {
+    appendFigures($('detail'), obj.figures);
+    for (const attachment of [...(obj.proofs || []), ...(obj.notes || [])]) {
       const details = element('details');
-      details.append(element('summary', proof.label),
-        element('div', proof.display_text || proof.text, 'proof-text'),
-        pdfLink(proof.page_idx, 'Доказательство в PDF', proof.pdf_center_y));
-      appendFormulas(details, proof.formulas);
+      details.append(element('summary', attachment.label),
+        element('div', attachment.display_text || attachment.text, 'proof-text'),
+        pdfLink(attachment.page_idx, attachment.label + ' в PDF', attachment.pdf_center_y));
+      appendFormulas(details, attachment.formulas);
+      appendFigures(details, attachment.figures);
       $('detail').append(details);
     }
     if (window.renderMathInElement) window.renderMathInElement($('detail'), {

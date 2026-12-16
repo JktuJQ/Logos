@@ -148,3 +148,10 @@ article.empty p { margin: 0; }
   padding: .85rem .3rem;
 }
 .contents button:hover { color: var(--accent); background: var(--rail); }
+
+.figure-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0.75rem 0;
+}

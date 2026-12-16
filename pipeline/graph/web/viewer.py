@@ -3,10 +3,12 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import pymupdf
 from pypdf import PdfReader
 
 from paths import BOOKS_DIR
 from pipeline.graph.load_graph import query_db, statement
+from pipeline.semantic.figures import valid_box
 
 
 STATIC_ASSETS = {
@@ -61,6 +63,42 @@ def handler():
                 self.send_file(source, "application/pdf")
                 return
             try:
+                if url.path == "/figure.png":
+                    pdf = (BOOKS_DIR / f"{selected_book}.pdf").resolve()
+                    if pdf.parent != BOOKS_DIR.resolve() or not pdf.is_file():
+                        self.send_error(404, "PDF not found")
+                        return
+                    (matches,) = query_db([statement(
+                        """
+                        MATCH (:Figure {book_id:$book,id:$id})-[:HAS_SOURCE]->(b:SourceBlock {type:'image'})
+                        RETURN b.page_idx, b.bbox
+                        """,
+                        book=selected_book, id=params.get("id", [""])[0],
+                    )])
+                    if not matches or not valid_box(matches[0][1]):
+                        self.send_error(404, "Figure not found")
+                        return
+                    page_idx, box = matches[0]
+                    with pymupdf.open(pdf) as document:
+                        if not 0 <= page_idx < len(document):
+                            self.send_error(404, "Figure page not found")
+                            return
+                        page = document[page_idx]
+                        width, height = page.rect.width, page.rect.height
+                        clip = pymupdf.Rect(
+                            box[0] * width / 1000, box[1] * height / 1000,
+                            box[2] * width / 1000, box[3] * height / 1000,
+                        )
+                        scale = min(3, 1000 / max(clip.width, clip.height))
+                        encoded = page.get_pixmap(
+                            matrix=pymupdf.Matrix(scale, scale), clip=clip, alpha=False
+                        ).tobytes("png")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/png")
+                    self.send_header("Content-Length", str(len(encoded)))
+                    self.end_headers()
+                    self.wfile.write(encoded)
+                    return
                 if url.path == "/api/books":
                     (rows,) = query_db(
                         [
@@ -108,7 +146,7 @@ def handler():
                     }
                 elif url.path == "/api/object":
                     object_id = parse_qs(url.query).get("id", [""])[0]
-                    rows, proofs, formulas = query_db(
+                    rows, attachments, formulas, figures = query_db(
                         [
                             statement(
                                 """
@@ -123,7 +161,7 @@ def handler():
                             ),
                             statement(
                                 """
-                        MATCH (p:Proof {book_id:$book})-[:PROVES]->(:MathObject {book_id:$book,id:$id})
+                        MATCH (p:Logos {book_id:$book})-[:PROVES|ANNOTATES|SOLVES]->(:MathObject {book_id:$book,id:$id})
                         MATCH (p)-[r:HAS_SOURCE]->(b:SourceBlock)
                         WITH p,r,b ORDER BY r.position
                         RETURN properties(p), collect(b { .id, .page_idx, .type, .bbox, start:r.start, end:r.end })
@@ -133,10 +171,20 @@ def handler():
                             ),
                             statement(
                                 """
-                        MATCH (owner)-[:PROVES*0..1]->(:MathObject {book_id:$book,id:$id})
+                        MATCH (owner)-[:PROVES|ANNOTATES|SOLVES*0..1]->(:MathObject {book_id:$book,id:$id})
                         MATCH (owner)-[r:REFERENCES_FORMULA]->(b:SourceBlock {book_id:$book})
                         RETURN DISTINCT owner.id, b { .id, .page_idx, .text, .bbox, number:r.number } AS formula
                         ORDER BY formula.page_idx, formula.id
+                    """,
+                                book=selected_book,
+                                id=object_id,
+                            ),
+                            statement(
+                                """
+                        MATCH (owner)-[:PROVES|ANNOTATES|SOLVES*0..1]->(:MathObject {book_id:$book,id:$id})
+                        MATCH (owner)-[:REFERENCES_FIGURE]->(f:Figure {book_id:$book})
+                        RETURN DISTINCT owner.id, f { .id, .label, .page_idx } AS figure
+                        ORDER BY figure.page_idx, figure.id
                     """,
                                 book=selected_book,
                                 id=object_id,
@@ -151,25 +199,31 @@ def handler():
                     if pdf.parent == BOOKS_DIR.resolve() and pdf.is_file():
                         add_pdf_positions(
                             pdf,
-                            [obj, *(proof for proof, _ in proofs)],
-                            [sources, *(evidence for _, evidence in proofs)],
+                            [obj, *(proof for proof, _ in attachments)],
+                            [sources, *(evidence for _, evidence in attachments)],
                         )
 
                     by_owner = {}
                     for owner, formula in formulas:
                         by_owner.setdefault(owner, []).append(formula)
+                    figures_by_owner = {}
+                    for owner, figure in figures:
+                        figures_by_owner.setdefault(owner, []).append(figure)
+                    related = [
+                        {
+                            **attachment, "sources": evidence,
+                            "formulas": by_owner.get(attachment["id"], []),
+                            "figures": figures_by_owner.get(attachment["id"], []),
+                        }
+                        for attachment, evidence in attachments
+                    ]
                     payload = {
                         **obj,
                         "sources": sources,
                         "formulas": by_owner.get(object_id, []),
-                        "proofs": [
-                            {
-                                **proof,
-                                "sources": evidence,
-                                "formulas": by_owner.get(proof["id"], []),
-                            }
-                            for proof, evidence in proofs
-                        ],
+                        "figures": figures_by_owner.get(object_id, []),
+                        "proofs": [item for item in related if item["type"] == "proof"],
+                        "notes": [item for item in related if item["type"] != "proof"],
                     }
                 else:
                     self.send_error(404)
