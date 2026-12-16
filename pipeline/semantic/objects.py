@@ -1021,6 +1021,75 @@ AFTER_PROOF = re.compile(
 )
 
 
+PROOF_LOOKBACK = 5
+
+
+def recover_preproof_text(blocks, nodes, statements, proofs):
+    """Attach a short unassigned passage before an explicit proof heading."""
+    parents = section_ids(len(blocks), nodes, set(), blocks)
+    owners = defaultdict(list)
+    linked = {proof["proof_of"] for proof in proofs}
+    for obj in [*statements, *proofs]:
+        for span in obj["spans"]:
+            owners[span["block_id"]].append(obj)
+
+    changed = False
+    for index, block in enumerate(blocks):
+        parent = parents[index]
+        if (
+            block["type"] != "text"
+            or parent is None
+            or index in owners
+            or not PROOF_HEADING.match(block.get("text", "").lstrip())
+        ):
+            continue
+        gap = []
+        for i in range(index - 1, max(-1, index - PROOF_LOOKBACK - 1), -1):
+            previous = blocks[i]
+            if parents[i] != parent:
+                break
+            if i in owners:
+                owner = max(
+                    owners[i],
+                    key=lambda obj: (obj["spans"][-1]["block_id"], obj["spans"][-1]["end"]),
+                )
+                if (
+                    gap and owner["type"] in PROVABLE and owner["id"] not in linked
+                    and owner.get("stop_reason") != "possible_reference"
+                    and owner["spans"][-1]["block_id"] == i
+                ):
+                    extra = list(reversed(gap))
+                    owner["spans"].extend(extra)
+                    owner["text"] += "\n" + "\n".join(
+                        blocks[s["block_id"]]["text"][:s["end"]] for s in extra
+                    )
+                    owner.update(
+                        end_page_idx=blocks[extra[-1]["block_id"]]["page_idx"],
+                        boundary_status="estimated",
+                        stop_reason="explicit_stop",
+                    )
+                    linked.add(owner["id"])
+                    for span in extra:
+                        owners[span["block_id"]].append(owner)
+                    changed = True
+                break
+            text = previous.get("text", "").rstrip()
+            if previous["type"] == "discarded" or not text:
+                continue
+            if (
+                previous["type"] not in {"text", "equation"}
+                or previous.get("text_level")
+                or (previous["type"] == "text" and (
+                    object_starts(text, False) or NOTE_HEADING.match(text)
+                    or PROOF_HEADING.match(text.lstrip()) or proof_offset(text) is not None
+                    or EXERCISE_HEADING.match(text.lstrip())
+                ))
+            ):
+                break
+            gap.append({"block_id": i, "start": 0, "end": len(text)})
+    return changed
+
+
 def collect_proofs(blocks, nodes, statements):
     sections = {node["id"]: node for node in nodes}
     occupied = defaultdict(list)
@@ -1322,7 +1391,10 @@ def extract_objects(
     definitions = implicit_definitions(blocks, nodes, objects)
     separate_series_definitions(blocks, examples, definitions)
     objects += examples + definitions
-    objects += collect_proofs(blocks, nodes, objects)
+    proofs = collect_proofs(blocks, nodes, objects)
+    if recover_preproof_text(blocks, nodes, objects, proofs):
+        proofs = collect_proofs(blocks, nodes, objects)
+    objects += proofs
     objects += collect_notes(blocks, nodes, objects)
     objects += convention_definitions(blocks, nodes, objects)
     attach_solutions(blocks, objects)
