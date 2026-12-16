@@ -66,6 +66,39 @@ choose another JSON file. To override defaults, set `OLLAMA_MODEL`,
 authentication by default, matching the repository Compose configuration; set
 both `NEO4J_USER` and `NEO4J_PASSWORD` when connecting to an authenticated
 instance.
+### Source retrieval and answer comparison
+
+The graph benchmark uses seven questions about Bogopolsky. Text retrieval and
+graph expansion start from the **same selected card** and use the same corpus,
+prompt, model and maximum context size. The text baseline searches across
+statements, proofs, solutions, notes, formulas and figures. The graph run
+follows stored edges and fills remaining slots with the same text ranking.
+Qwen without sources is included as a separate control.
+
+```sh
+uv run python -m scripts.graph.load_graph bogopolsky
+uv run python -m scripts.rag.graph_benchmark --retrieval-only
+uv run python -m scripts.rag.graph_benchmark --model qwen3:0.6b
+```
+
+The JSON report records expected sources, retrieved sources, paths, model
+answers, citations and simple factual checks. This is a focused demonstration
+starting from a known card. It does not measure how well the card itself is
+found or establish a general accuracy score. The factual checks only look for
+expected details and do not replace reading the answers.
+
+A visual demo in Neo4j Browser starts with Bogopolsky's theorem about the
+center of a finite p-group. The path shows both proofs and the cited
+orbit–stabilizer proposition. The edge properties preserve the exact wording
+of each reference.
+
+```cypher
+MATCH p = (:MathObject {book_id:'bogopolsky', id:'237:0'})
+          <-[:PROVES]-(:Proof)-[:USES]->(:MathObject)
+          <-[:PROVES]-(:Proof)-[:USES]->(:MathObject)
+RETURN p
+```
+
 ## Explore the graph in Neo4j Browser
 
 Paste a query into Neo4j Browser and select the **Graph** view.

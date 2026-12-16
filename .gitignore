@@ -14,6 +14,7 @@ build/
 # Data
 data/semantic/
 data/preview/
+/data/evaluation/results/
 
 # Optional MinerU layout metadata for existing OCR exports
 /data/ocr/*.middle.json
