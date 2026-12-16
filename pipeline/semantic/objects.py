@@ -899,6 +899,63 @@ def implicit_definitions(blocks, nodes, existing):
     return results
 
 
+DEFINITION_CONVENTION = re.compile(
+    r"\b(?:говорят|будем\s+(?:говорить|называть)|"
+    r"(?:условимся|договоримся)\s+(?:говорить|считать)|"
+    r"принято\s+говорить)\s*,\s*ч[тt][оo]\b",
+    re.I,
+)
+DEFINITION_CRITERION = re.compile(
+    r"\b(?:[еe][сc][лl][иi]|тогда\s+и\s+только\s+тогда|"
+    r"в\s+том\s+и\s+только\s+том\s+случае)\b",
+    re.I,
+)
+
+
+def convention_definitions(blocks, nodes, existing):
+    parents = section_ids(len(blocks), nodes, set(), blocks)
+    occupied = defaultdict(list)
+    for obj in existing:
+        if obj["type"] != "example":
+            for span in obj["spans"]:
+                occupied[span["block_id"]].append((span["start"], span["end"]))
+    results = []
+    for i, block in enumerate(blocks):
+        parent = parents[i]
+        if parent is None or block["type"] != "text":
+            continue
+        text = block.get("text", "")
+        masked = INLINE_MATH.sub(lambda m: " " * len(m[0]), text)
+        masked = re.sub(
+            r"\bт\s*\.\s*[едп]\s*\.", lambda m: " " * len(m[0]), masked, flags=re.I
+        )
+        boundaries = [match.end() for match in SENTENCE.finditer(masked)]
+        for marker in DEFINITION_CONVENTION.finditer(masked):
+            sentence = bisect_left(boundaries, marker.start() + 1)
+            left = boundaries[sentence - 1] if sentence else 0
+            right = boundaries[sentence] if sentence < len(boundaries) else len(text.rstrip())
+            left += len(text[left:]) - len(text[left:].lstrip())
+            if any(a < right and left < b for a, b in occupied[i]):
+                continue
+            clause = text[left:right]
+            if not DEFINITION_CRITERION.search(masked[left:right]) or not INLINE_MATH.search(clause):
+                continue
+            spans = [{"block_id": i, "start": left, "end": right}]
+            if sentence == len(boundaries):
+                extend_definition(blocks, spans, nodes[parent]["end_block_exclusive"], occupied.keys())
+            for span in spans:
+                occupied[span["block_id"]].append((span["start"], span["end"]))
+            results.append({
+                "id": f"{i}:{left}", "type": "definition", "label": "Определение",
+                "parent_id": parent, "page_idx": block["page_idx"],
+                "end_page_idx": blocks[spans[-1]["block_id"]]["page_idx"],
+                "spans": spans, "boundary_status": "estimated",
+                "stop_reason": "definition_convention",
+                "text": "\n".join(blocks[s["block_id"]]["text"][s["start"]:s["end"]] for s in spans),
+            })
+    return results
+
+
 PROVABLE = {"theorem", "lemma", "proposition", "corollary"}
 PROOF_END = re.compile(
     r"\\(?:qed|square|blacksquare|blacktriangleright)\b(?=[\s$}.]*$)|[□■▶∎]"
@@ -1200,6 +1257,7 @@ def extract_objects(
     objects += examples + definitions
     objects += collect_proofs(blocks, nodes, objects)
     objects += collect_notes(blocks, nodes, objects)
+    objects += convention_definitions(blocks, nodes, objects)
     objects.sort(
         key=lambda obj: (obj["spans"][0]["block_id"], obj["spans"][0]["start"])
     )
