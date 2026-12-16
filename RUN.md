@@ -1,0 +1,60 @@
+# Run Logos
+
+Run commands from the repository root. On NixOS, enter `nix develop` first.
+Install Python dependencies with `uv sync`. Transform uses Poppler and Tesseract
+with Russian and English language data.
+
+## Gather
+
+```sh
+uv run python -m scripts.gather.gather_sidorov
+```
+
+Downloads the PDF into `data/books/`. The Zorich and Bogopolsky PDFs are already in Git.
+
+## Extract
+
+```sh
+uv run python -m scripts.ocr.extract zorich1.pdf --device cuda
+```
+
+Writes `data/ocr/zorich1.json`. Skip this step when the matching OCR is already available.
+Use `--device cpu` without a CUDA GPU and `--lang en` for English books.
+
+## Transform
+
+```sh
+uv run python -m scripts.semantic.transform zorich1.pdf
+```
+
+Writes `structure.json`, `objects.json` and `formula_references.json` in
+`data/semantic/zorich1/` for inspection.
+Load and object previews read only `book_representation.json`, which also
+includes the source blocks needed to trace objects back to the PDF.
+
+## Load and view
+
+```sh
+docker compose up -d --wait
+uv run python -m scripts.graph.load_graph zorich1
+uv run python -m scripts.graph.viewer
+```
+
+Open the [Logos viewer](http://127.0.0.1:8765/) or [Neo4j Browser](http://127.0.0.1:7474/browser/).
+
+## PDF previews
+
+```sh
+uv run python -m scripts.ocr.preview zorich1.pdf
+uv run python -m scripts.semantic.draw_objects data/books/zorich1.pdf
+```
+
+Outputs go to `data/preview/ocr/` and `data/preview/objects/` respectively.
+
+## Full run from a URL
+
+```sh
+uv run python -m scripts.etl 'https://example.org/book.pdf' --book my-book --device cuda
+```
+
+Use a direct PDF URL. ETL uses a running Neo4j or starts it through Compose.

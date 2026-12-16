@@ -1,5 +1,6 @@
 import argparse
 import json
+from dataclasses import asdict
 from pathlib import Path
 from subprocess import CalledProcessError
 from typing import cast
@@ -41,7 +42,7 @@ def main() -> None:
             ("structure", result.structure),
             ("objects", {"objects": result.objects}),
             ("formula_references", result.formula_references),
-            ("object_presentation", result.presentation),
+            ("book_representation", asdict(result)),
         ):
             output = book_dir / f"{name}.json"
             _ = output.write_text(

@@ -6,9 +6,7 @@ from pathlib import Path
 
 import pymupdf
 
-from paths import OCR_DIR, PREVIEW_DIR, SEMANTIC_DIR
-from pipeline.ocr.chunks import load_chunks
-from pipeline.semantic.blocks import prepare_blocks
+from paths import PREVIEW_DIR, SEMANTIC_DIR
 
 COLORS = {
     "definition": (0.10, 0.36, 0.76),
@@ -21,14 +19,12 @@ COLORS = {
 
 
 def draw_objects(pdf: Path, directory: Path) -> Path:
-    def read(name):
-        return json.loads((directory / name).read_text(encoding="utf-8"))
-
-    blocks = {
-        b["id"]: b for b in prepare_blocks(load_chunks(OCR_DIR / f"{pdf.stem}.json"))
-    }
-    objects = read("objects.json")["objects"]
-    presentation = read("object_presentation.json")
+    representation = json.loads(
+        (directory / "book_representation.json").read_text(encoding="utf-8")
+    )
+    blocks = {block["id"]: block for block in representation["blocks"]}
+    objects = representation["objects"]
+    presentation = representation["presentation"]
     by_page = defaultdict(list)
     for number, obj in enumerate(objects, start=1):
         if obj.get("stop_reason") == "possible_reference":

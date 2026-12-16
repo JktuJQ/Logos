@@ -4,11 +4,6 @@ from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
 
-from paths import OCR_DIR
-from pipeline.ocr.chunks import load_chunks
-from pipeline.semantic.blocks import prepare_blocks
-
-
 URL = os.environ.get("LOGOS_NEO4J_URL", "http://127.0.0.1:7474")
 
 
@@ -33,21 +28,17 @@ def query_db(statements: list[dict[str, Any]]) -> list[list[list[Any]]]:
 
 
 def load_graph(directory: Path, book_id: str, title: str) -> None:
-    def read(filename: str) -> Any:
-        return json.loads((directory / filename).read_text(encoding="utf-8"))
-
-    sections = read("structure.json")["nodes"]
-    blocks = prepare_blocks(load_chunks(OCR_DIR / f"{book_id}.json"))
-    objects = read("objects.json")["objects"]
+    representation = json.loads(
+        (directory / "book_representation.json").read_text(encoding="utf-8")
+    )
+    sections = representation["structure"]["nodes"]
+    blocks = representation["blocks"]
+    objects = representation["objects"]
     blocks_by_id = {b["id"]: b for b in blocks}
     section_ids = {n["id"] for n in sections}
     spans = []
     objects = [o for o in objects if o.get("stop_reason") != "possible_reference"]
-    presentation = (
-        read("object_presentation.json")
-        if (directory / "object_presentation.json").exists()
-        else {}
-    )
+    presentation = representation["presentation"]
     for obj in objects:
         if obj["parent_id"] not in section_ids:
             raise ValueError(f"Unknown section for {obj['id']}")
@@ -78,9 +69,11 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
     proof_ids = {row["id"] for row in proof_rows}
     object_spans = [span for span in spans if span["object_id"] not in proof_ids]
     proof_spans = [span for span in spans if span["object_id"] in proof_ids]
-    references_path = directory / "formula_references.json"
-    references = read(references_path.name) if references_path.is_file() else []
-    resolved_references = [row for row in references if row["status"] == "resolved"]
+    resolved_references = [
+        row
+        for row in representation["formula_references"]
+        if row["status"] == "resolved"
+    ]
     labels = ("Book", "Section", "MathObject", "Proof", "SourceBlock")
     query_db(
         [

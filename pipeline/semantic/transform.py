@@ -7,7 +7,7 @@ import pymupdf
 
 from pipeline.ocr.chunks import OcrChunk
 
-from .blocks import prepare_blocks
+from .blocks import Block, prepare_blocks
 from .objects import extract_objects
 from .presentation import build_presentation
 from .references import resolve_references
@@ -16,6 +16,7 @@ from .structure import recover_structure
 
 @dataclass
 class SemanticResult:
+    blocks: list[Block]
     structure: dict[str, Any]
     objects: list[dict[str, Any]]
     formula_references: list[dict[str, Any]]
@@ -34,6 +35,7 @@ def transform_book(
         )
     presentation = build_presentation(blocks, objects)
     return SemanticResult(
+        blocks=blocks,
         structure=structure,
         objects=objects,
         formula_references=formula_references,
