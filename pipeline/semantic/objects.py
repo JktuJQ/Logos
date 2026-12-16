@@ -692,8 +692,10 @@ def definition_prefix(blocks, index, section_start, occupied, clause):
             if not CONDITION_START.match(text):
                 break
         else:
-            if formulas and not content(blocks[formulas[0]["block_id"]]).endswith((",", ";", ":")):
-                break
+            if formulas:
+                formula = content(blocks[formulas[0]["block_id"]])
+                if not (formula.endswith((",", ";", ":")) or DEFINING_FORMULA.search(formula)):
+                    break
             masked = INLINE_MATH.sub(lambda m: " " * len(m[0]), text)
             ends = list(SENTENCE.finditer(masked))
             if ends:
