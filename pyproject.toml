@@ -12,6 +12,7 @@ dependencies = [
     "pydantic>=2,<3",
     "reportlab",
     "pymorphy3==2.0.6",
+    "pymupdf==2.2",
 ]
 
 [[tool.uv.index]]

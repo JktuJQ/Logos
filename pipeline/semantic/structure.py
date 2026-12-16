@@ -12,6 +12,7 @@ from typing import Any
 from xml.etree import ElementTree
 
 from .blocks import Block
+from .objects import object_starts
 
 
 def page_signals(blocks: list[dict[str, Any]]) -> dict[str, Any]:
@@ -313,10 +314,11 @@ BODY_SECTION = re.compile(
     re.I,
 )
 BODY_CHAPTER = re.compile(r"^(?:глава\s+([IVXLCDM]+|\d+)\b|отдел)", re.I)
+DECIMAL_SECTION = re.compile(r"^(\d+(?:\.\d+)+)\.\s+(.+)")
 BODY_PART = re.compile(r"^часть\s+(первая|вторая|третья|четвёртая|четвертая)\b", re.I)
 BACK_MATTER = re.compile(r"^(?:дополнение\s+\d+|литература|ответы)\s*$", re.I)
 TOC_PREFIX = re.compile(
-    r"^(?:§\s*\d+|отдел\s+[IVXLCDM]+|[IVXLCDM]+|\d+)\s*\.?\s*", re.I
+    r"^(?:§\s*\d+|отдел\s+[IVXLCDM]+|[IVXLCDM]+|\d+(?:\.\d+)*)\s*\.?\s*", re.I
 )
 
 
@@ -362,11 +364,18 @@ def body_headings(blocks, excluded):
         if block["type"] != "text" or not text or "\n" in text or len(text) > 200:
             continue
         section = BODY_SECTION.fullmatch(text)
+        decimal = DECIMAL_SECTION.fullmatch(text) if block.get("text_level") else None
         chapter = BODY_CHAPTER.match(text)
         if section:
             kind, number, title = "section", section[1], section[2]
+        elif decimal and not object_starts(text, False):
+            kind, number, title = "section", decimal[1], decimal[2]
         elif chapter:
-            kind, number, title = "chapter", chapter[1], text[chapter.end() :].strip()
+            kind, number, title = (
+                "chapter",
+                chapter[1],
+                text[chapter.end() :].lstrip(" ."),
+            )
             if re.fullmatch(r"[IVXLCDM]*", title, re.I):
                 number = number or title or None
                 title = ""
@@ -408,10 +417,15 @@ def toc_matches(entries, headings):
         appendix = entry["title"].casefold().startswith("дополнение ")
         if kind not in {"part", "chapter", "section", "item"} and not appendix:
             continue
-        if kind == "item" and toc_types.get(entry["parent_id"]) != "chapter":
+        decimal = DECIMAL_SECTION.match(entry["title"])
+        if (
+            kind == "item"
+            and not decimal
+            and toc_types.get(entry["parent_id"]) != "chapter"
+        ):
             continue
         title = title_key(entry["title"], strip_prefix=kind != "part")
-        number_match = re.match(r"^(?:§\s*)?(\d+)", entry["title"])
+        number_match = re.match(r"^(?:§\s*)?(\d+(?:\.\d+)*)", entry["title"])
         number = number_match[1] if number_match else None
         matches = []
         for heading in headings:
@@ -492,7 +506,7 @@ def align_toc(matches, offset):
 
 def structure_marker(kind, text):
     patterns = {
-        "section": r"^(?:§\s*)?(\d+)(?=\s*\.|\s|$)",
+        "section": r"^(?:§\s*)?(\d+(?:\.\d+)*)(?=\s*\.|\s|$)",
         "chapter": r"^(?:(?:глава|отдел)\s*)?([IVXLCDM]+|\d+)(?=\s*\.|\s|$)",
         "part": r"^часть\s+(первая|вторая|третья|четвёртая|четвертая)\b",
         "back_matter": r"^дополнение\s+(\d+)\b",
@@ -604,9 +618,9 @@ def build_structure(blocks, entries, toc_pages):
         start = heading["start_block"]
         entry = aligned.get(start)
         if kind == "section":
-            number = int(heading["number"])
+            number = heading["number"]
             if not entry and (
-                not heading["text_level"] or number != section_number + 1
+                not heading["text_level"] or number != str(section_number + 1)
             ):
                 skipped.append(
                     {
@@ -616,7 +630,8 @@ def build_structure(blocks, entries, toc_pages):
                     }
                 )
                 continue
-            section_number = number
+            if number.isdecimal():
+                section_number = int(number)
         if (
             kind == "chapter"
             and not entry

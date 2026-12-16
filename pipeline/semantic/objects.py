@@ -320,6 +320,20 @@ def next_list_item(text, previous, expected):
     return number + 1, style
 
 
+def opening_list(text):
+    heading = LABEL.match(text) or PREFIXED_LABEL.match(text) or NAMED_LABEL.match(text)
+    if heading is None:
+        return None
+    tail = text[heading.end() :]
+    title = TITLE.match(tail)
+    if title:
+        tail = tail[title.end() :]
+    tail = tail.lstrip()
+    if tail.startswith((".", ":")):
+        tail = tail[1:].lstrip()
+    return next_list_item(tail, ":", None)
+
+
 def decision(previous, block, seen_items):
     text = block["text"].strip()
     if block["type"] == "equation":
@@ -377,7 +391,7 @@ def assemble(blocks, nodes, objects):
         else:
             previous = initial.strip()
             seen_items = bool(ITEM.search(initial))
-            expected = None
+            expected = opening_list(initial)
             limit = nodes[obj["parent_id"]]["end_block_exclusive"]
             for i in range(index + 1, limit):
                 block = blocks[i]

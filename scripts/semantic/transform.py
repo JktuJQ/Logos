@@ -39,6 +39,7 @@ def main() -> None:
         for name, data in (
             ("structure", result.structure),
             ("objects", {"objects": result.objects}),
+            ("formula_references", result.formula_references),
             ("object_presentation", result.presentation),
         ):
             output = book_dir / f"{name}.json"

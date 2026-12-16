@@ -73,6 +73,9 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
     proof_ids = {row["id"] for row in proof_rows}
     object_spans = [span for span in spans if span["object_id"] not in proof_ids]
     proof_spans = [span for span in spans if span["object_id"] in proof_ids]
+    references_path = directory / "formula_references.json"
+    references = read(references_path.name) if references_path.is_file() else []
+    resolved_references = [row for row in references if row["status"] == "resolved"]
     labels = ("Book", "Section", "MathObject", "Proof", "SourceBlock")
     query_db(
         [
@@ -150,6 +153,19 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
                     ("Proof", proof_spans),
                 )
             ],
+            statement(
+                """
+                UNWIND $rows AS row
+                MATCH (o:Logos {book_id:$book,id:row.object_id})
+                WHERE o:MathObject OR o:Proof
+                MATCH (b:SourceBlock {book_id:$book,id:row.target_block_id,type:'equation'})
+                CREATE (o)-[r:REFERENCES_FORMULA]->(b)
+                SET r.number=row.number, r.source_block_id=row.source_block_id,
+                    r.start=row.start, r.end=row.end, r.label_source=row.label_source
+                """,
+                rows=resolved_references,
+                book=book_id,
+            ),
         ]
     )
     print(

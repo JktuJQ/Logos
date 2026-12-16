@@ -3,11 +3,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import pymupdf
+
 from pipeline.ocr.chunks import OcrChunk
 
 from .blocks import prepare_blocks
 from .objects import extract_objects
 from .presentation import build_presentation
+from .references import resolve_references
 from .structure import recover_structure
 
 
@@ -15,6 +18,7 @@ from .structure import recover_structure
 class SemanticResult:
     structure: dict[str, Any]
     objects: list[dict[str, Any]]
+    formula_references: list[dict[str, Any]]
     presentation: dict[str, dict[str, str]]
 
 
@@ -24,7 +28,14 @@ def transform_book(
     blocks = prepare_blocks(chunks)
     structure = recover_structure(pdf, blocks)
     objects = extract_objects(blocks, structure, exercises=exercises)
+    with pymupdf.open(pdf) as document:
+        formula_references = resolve_references(
+            document, blocks, structure["nodes"], objects
+        )
     presentation = build_presentation(blocks, objects)
     return SemanticResult(
-        structure=structure, objects=objects, presentation=presentation
+        structure=structure,
+        objects=objects,
+        formula_references=formula_references,
+        presentation=presentation,
     )
