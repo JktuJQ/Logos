@@ -7,6 +7,7 @@ from .blocks import Block
 
 
 LABELS = {
+    "пример": ("example", "Пример"),
     "аксиома": ("axiom", "Аксиома"),
     "определение": ("definition", "Определение"),
     "опредепение": ("definition", "Определение"),
@@ -292,7 +293,14 @@ CONTINUE = re.compile(
     re.I,
 )
 ITEM = re.compile(r"(?:^|\s)([a-hа-вьс])\)", re.I)
-NUMBERED_ITEM = re.compile(r"(?m)^[ \t]*(\d{1,3})(\),?|\.)[ \t]+(?=\S)")
+LIST_ITEM = re.compile(
+    r"(?im)^[ \t]*(?P<ordinal>\d{1,3}|[a-hабвгдежзьс])(?P<style>\),?|\.)[ \t]+(?=\S)"
+)
+LETTER_ORDINALS = {
+    letter: index
+    for index, variants in enumerate(("aа", "bбь", "cвс", "dг", "eд", "fе", "gж", "hз"), 1)
+    for letter in variants
+}
 MATH_ITEM = re.compile(
     r"^\$\s*(?:\d+\s*\^\s*\{\s*\\circ|\\(?:alpha|beta)\s*_|\\mathrm\s*\{\s*a\s*\}\s*\^)"
 )
@@ -314,27 +322,59 @@ def proof_offset(text):
 
 
 LIST_INTRO = re.compile(
-    r"(?::|\b(?:[тt][оo]г[дd][аa]|(?:выполняются|справедливы)\s+"
-    r"следующие\s+(?:условия|утверждения|свойства))\b[.!]?)\s*$",
+    r"(?::|\b(?:[тt][оo]г[дd][аa]|имеем|получаем|следующее|(?:выполняются|справедливы|верны)\s+"
+    r"следующие\s+(?:условия|утверждения|свойства|случаи|пункты))\b[.!]?)\s*$",
     re.I,
 )
 
 
+def item_key(match):
+    ordinal = match["ordinal"].lower()
+    punctuation = match["style"].rstrip(",")
+    if ordinal.isdecimal():
+        return int(ordinal), "number", punctuation
+    return LETTER_ORDINALS[ordinal], "letter", punctuation
+
+
 def next_list_item(text, previous, expected):
-    match = NUMBERED_ITEM.match(text)
-    if match is None:
+    items = list(LIST_ITEM.finditer(text))
+    if not items or items[0].start() != 0:
         return None
-    number, style = int(match[1]), match[2].rstrip(",")
+    number, family, punctuation = item_key(items[0])
     if expected is None:
         if number != 1 or not LIST_INTRO.search(previous):
             return None
-    elif expected != (number, style):
+    elif expected != (number, family, punctuation):
         return None
-    for following in list(NUMBERED_ITEM.finditer(text))[1:]:
-        if (int(following[1]), following[2].rstrip(",")) != (number + 1, style):
+    for following in items[1:]:
+        if item_key(following) != (number + 1, family, punctuation):
             break
         number += 1
-    return number + 1, style
+    return number + 1, family, punctuation
+
+
+def list_continues(blocks, start, limit, starts, expected):
+    """Look past a few continuation blocks for the next item in an open list."""
+    for i in range(start, min(limit, start + 4)):
+        block = blocks[i]
+        text = block.get("text", "").strip()
+        if i in starts or block.get("text_level"):
+            break
+        if block["type"] == "discarded" or not text:
+            continue
+        if block["type"] == "equation":
+            continue
+        if block["type"] != "text" or STOP.match(text) or proof_offset(text) is not None:
+            break
+        if LIST_ITEM.match(text):
+            return next_list_item(text, "", expected) is not None
+        if not (
+            text[0].islower()
+            or CONTINUE.match(text)
+            or re.match(r"^(?:Если|Пусть|Для|В этом случае|Отсюда|Следовательно)\b", text)
+        ):
+            break
+    return False
 
 
 def opening_list(text):
@@ -447,6 +487,7 @@ def assemble(blocks, nodes, objects):
             previous = initial.strip()
             seen_items = bool(ITEM.search(initial))
             expected = opening_list(initial)
+            last_item = len(spans)
             limit = nodes[obj["parent_id"]]["end_block_exclusive"]
             for i in range(index + 1, limit):
                 block = blocks[i]
@@ -464,6 +505,8 @@ def assemble(blocks, nodes, objects):
                     reason = "length_limit"
                     break
                 text = block["text"].strip()
+                if len(spans) - last_item >= 4:
+                    expected = None
                 list_item = (
                     next_list_item(text, previous, expected)
                     if block["type"] == "text" and not block.get("text_level")
@@ -471,11 +514,18 @@ def assemble(blocks, nodes, objects):
                 )
                 if list_item is not None:
                     expected = list_item
+                    last_item = len(spans) + 1
                     reason = "join"
-                elif NUMBERED_ITEM.match(text) and expected is not None:
+                elif expected is not None and LIST_ITEM.match(text):
                     reason = "list_restart"
                 else:
                     reason = decision(previous, block, seen_items)
+                    if (
+                        reason in {"sentence_end", "uncertain"}
+                        and expected is not None
+                        and list_continues(blocks, i, limit, starts, expected)
+                    ):
+                        reason = "join"
                 if reason != "join":
                     break
                 raw = block["text"]
@@ -608,7 +658,11 @@ def definition_after_formula(blocks, i, limit):
 
 def implicit_definitions(blocks, nodes, existing):
     sections = [node for node in nodes if node["type"] == "section"]
-    occupied = {span["block_id"] for obj in existing for span in obj["spans"]}
+    occupied = {
+        span["block_id"]
+        for obj in existing if obj["type"] != "example"
+        for span in obj["spans"]
+    }
     exercises = {}
     for section in sections:
         exercises[section["id"]] = next(
