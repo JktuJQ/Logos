@@ -18,8 +18,12 @@ class OcrChunk(BaseModel):
 _CONTENT_LIST = TypeAdapter(list[dict[str, object]])
 
 
-def load_chunks(path: Path) -> list[OcrChunk]:
+def load_chunks(path: Path, middle: Path | None = None) -> list[OcrChunk]:
     records = _CONTENT_LIST.validate_json(path.read_bytes())
+    if middle is not None:
+        from .page_breaks import repair_cross_page_text
+
+        records = repair_cross_page_text(records, middle)
     return [
         OcrChunk.model_validate({**record, "index": index})
         for index, record in enumerate(records)

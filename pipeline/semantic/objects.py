@@ -331,6 +331,7 @@ LETTER_ORDINALS = {
     for index, variants in enumerate(("aа", "bбь", "cвс", "dг", "eд", "fе", "gж", "hз"), 1)
     for letter in variants
 }
+FIGURE_CAPTION = re.compile(r"^\s*[рp]и[сc](?:унок)?\.?\s*№?\s*\d+(?:\.\d+)*\.?\s*$", re.I)
 MATH_ITEM = re.compile(
     r"^\$\s*(?:\d+\s*\^\s*\{\s*\\circ|\\(?:alpha|beta)\s*_|\\mathrm\s*\{\s*a\s*\}\s*\^)"
 )
@@ -456,9 +457,11 @@ def decision(previous, block, seen_items):
         return "join"
     if PROOF.match(text) and text.startswith(("(", "cП", "сП")):
         return "possible_proof"
+    if text[0].islower():
+        return "join"
     if previous.endswith((".", "!", "?")):
         return "sentence_end"
-    if text[0].islower() or previous.endswith((",", ";", ":")):
+    if previous.endswith((",", ";", ":")):
         return "join"
     if text.startswith("$") and not text.startswith(r"$\textbf"):
         return "join"
@@ -545,7 +548,7 @@ def assemble(blocks, nodes, objects):
                 if i in starts:
                     reason = "next_object"
                     break
-                if block["type"] in {"discarded", "image"}:
+                if block["type"] in {"discarded", "image"} or FIGURE_CAPTION.fullmatch(block.get("text", "")):
                     continue
                 if block["type"] not in {"text", "equation"}:
                     reason = "non_text"
@@ -587,13 +590,6 @@ def assemble(blocks, nodes, objects):
                         reason = "list_restart"
                 else:
                     reason = decision(previous, block, seen_items)
-                    if (
-                        reason == "sentence_end"
-                        and blocks[spans[-1]["block_id"]]["type"] == "equation"
-                        and not previous_prose.endswith((".", "!", "?"))
-                        and LOWERCASE_CONTINUATION.match(text)
-                    ):
-                        reason = "join"
                     if (
                         reason in {"sentence_end", "uncertain"}
                         and expected is not None
@@ -1214,7 +1210,7 @@ def example_series(blocks, nodes, existing):
         for j in range(i + 1, min(limit, i + 48)):
             part = blocks[j]
             text = part.get("text", "").rstrip()
-            if part["type"] == "discarded" or not text:
+            if part["type"] in {"discarded", "image"} or not text or FIGURE_CAPTION.fullmatch(text):
                 continue
             if (
                 parents[j] != parent or j in starts or part.get("text_level")

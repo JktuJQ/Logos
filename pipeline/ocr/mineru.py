@@ -56,5 +56,11 @@ def extract_pdf(
         document = cast(object, json.loads(result.read_text(encoding="utf-8")))
         if not isinstance(document, list) or not document:
             raise ValueError("MinerU produced an empty or invalid content list")
+        middle = result.with_name(result.name.removesuffix("_content_list.json") + "_middle.json")
+        if middle.is_file():
+            from .page_breaks import repair_cross_page_text
+
+            document = repair_cross_page_text(document, middle)
+            result.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
         _ = result.replace(output)
     return output
