@@ -292,7 +292,7 @@ CONTINUE = re.compile(
     re.I,
 )
 ITEM = re.compile(r"(?:^|\s)([a-hа-вьс])\)", re.I)
-NUMBERED_ITEM = re.compile(r"(?m)^[ \t]*(\d{1,3})([.)])[ \t]+(?=\S)")
+NUMBERED_ITEM = re.compile(r"(?m)^[ \t]*(\d{1,3})(\),?|\.)[ \t]+(?=\S)")
 MATH_ITEM = re.compile(
     r"^\$\s*(?:\d+\s*\^\s*\{\s*\\circ|\\(?:alpha|beta)\s*_|\\mathrm\s*\{\s*a\s*\}\s*\^)"
 )
@@ -313,18 +313,25 @@ def proof_offset(text):
     return marker.start() if marker else None
 
 
+LIST_INTRO = re.compile(
+    r"(?::|\b(?:[тt][оo]г[дd][аa]|(?:выполняются|справедливы)\s+"
+    r"следующие\s+(?:условия|утверждения|свойства))\b[.!]?)\s*$",
+    re.I,
+)
+
+
 def next_list_item(text, previous, expected):
     match = NUMBERED_ITEM.match(text)
     if match is None:
         return None
-    number, style = int(match[1]), match[2]
+    number, style = int(match[1]), match[2].rstrip(",")
     if expected is None:
-        if number != 1 or not previous.endswith(":"):
+        if number != 1 or not LIST_INTRO.search(previous):
             return None
     elif expected != (number, style):
         return None
     for following in list(NUMBERED_ITEM.finditer(text))[1:]:
-        if (int(following[1]), following[2]) != (number + 1, style):
+        if (int(following[1]), following[2].rstrip(",")) != (number + 1, style):
             break
         number += 1
     return number + 1, style
