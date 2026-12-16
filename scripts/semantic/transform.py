@@ -4,7 +4,7 @@ from pathlib import Path
 from subprocess import CalledProcessError
 from typing import cast
 
-from paths import BOOKS_DIR, PROCESSED_DIR
+from paths import BOOKS_DIR, OCR_DIR, SEMANTIC_DIR
 from pipeline.ocr.chunks import load_chunks
 from pipeline.semantic.transform import transform_book
 
@@ -28,14 +28,15 @@ def main() -> None:
     ):
         parser.error("Specify a PDF filename from data/books/")
 
-    book_dir = PROCESSED_DIR / book.stem
-    extraction = book_dir / "ocr.json"
+    book_dir = SEMANTIC_DIR / book.stem
+    extraction = OCR_DIR / f"{book.stem}.json"
     try:
         if not pdf.is_file():
             raise FileNotFoundError(pdf)
         result = transform_book(
             pdf, load_chunks(extraction), exercises=cast(bool, args.exercises)
         )
+        book_dir.mkdir(parents=True, exist_ok=True)
         for name, data in (
             ("structure", result.structure),
             ("objects", {"objects": result.objects}),

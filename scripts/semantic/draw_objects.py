@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pymupdf
 
-from paths import PREVIEW_DIR
+from paths import OCR_DIR, PREVIEW_DIR, SEMANTIC_DIR
 from pipeline.ocr.chunks import load_chunks
 from pipeline.semantic.blocks import prepare_blocks
 
@@ -24,7 +24,9 @@ def draw_objects(pdf: Path, directory: Path) -> Path:
     def read(name):
         return json.loads((directory / name).read_text(encoding="utf-8"))
 
-    blocks = {b["id"]: b for b in prepare_blocks(load_chunks(directory / "ocr.json"))}
+    blocks = {
+        b["id"]: b for b in prepare_blocks(load_chunks(OCR_DIR / f"{pdf.stem}.json"))
+    }
     objects = read("objects.json")["objects"]
     presentation = read("object_presentation.json")
     by_page = defaultdict(list)
@@ -43,8 +45,8 @@ def draw_objects(pdf: Path, directory: Path) -> Path:
         for page_idx, page_blocks in spans.items():
             by_page[page_idx].append((number, obj, name, page_blocks))
 
-    PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
-    destination = PREVIEW_DIR / f"{pdf.stem}.objects.pdf"
+    destination = PREVIEW_DIR / "objects" / f"{pdf.stem}.pdf"
+    destination.parent.mkdir(parents=True, exist_ok=True)
 
     font_path = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
     font = (
@@ -162,6 +164,6 @@ if __name__ == "__main__":
         description="Draw mathematical objects on the source PDF"
     )
     parser.add_argument("pdf", type=Path)
-    parser.add_argument("directory", type=Path)
+    parser.add_argument("directory", type=Path, nargs="?")
     args = parser.parse_args()
-    draw_objects(args.pdf, args.directory)
+    draw_objects(args.pdf, args.directory or SEMANTIC_DIR / args.pdf.stem)

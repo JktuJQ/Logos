@@ -7,7 +7,7 @@ from typing import cast
 from pypdf import PdfReader, PdfWriter, Transformation
 from reportlab.pdfgen import canvas
 
-from paths import BOOKS_DIR, PROCESSED_DIR, PREVIEW_DIR
+from paths import BOOKS_DIR, OCR_DIR, PREVIEW_DIR
 
 
 def draw_preview(pdf: Path, extraction: Path, output: Path) -> None:
@@ -76,10 +76,8 @@ def main() -> None:
     ):
         parser.error("Specify a PDF filename from data/books/")
 
-    extraction = (
-        cast(Path | None, args.extraction) or PROCESSED_DIR / book.stem / "ocr.json"
-    )
-    output = cast(Path | None, args.output) or PREVIEW_DIR / book.name
+    extraction = cast(Path | None, args.extraction) or OCR_DIR / f"{book.stem}.json"
+    output = cast(Path | None, args.output) or PREVIEW_DIR / "ocr" / book.name
     if output.resolve() in {pdf, extraction.resolve()}:
         parser.error("Preview output must differ from the input files")
     try:

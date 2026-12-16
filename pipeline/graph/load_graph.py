@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
 
+from paths import OCR_DIR
 from pipeline.ocr.chunks import load_chunks
 from pipeline.semantic.blocks import prepare_blocks
 
@@ -36,7 +37,7 @@ def load_graph(directory: Path, book_id: str, title: str) -> None:
         return json.loads((directory / filename).read_text(encoding="utf-8"))
 
     sections = read("structure.json")["nodes"]
-    blocks = prepare_blocks(load_chunks(directory / "ocr.json"))
+    blocks = prepare_blocks(load_chunks(OCR_DIR / f"{book_id}.json"))
     objects = read("objects.json")["objects"]
     blocks_by_id = {b["id"]: b for b in blocks}
     section_ids = {n["id"] for n in sections}
