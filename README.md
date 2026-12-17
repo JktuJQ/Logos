@@ -6,17 +6,21 @@ so readers can explore a chapter and return to the corresponding page.
 
 ## From PDF to graph
 
-1. **Extract.** MinerU recognizes text, formulas, and page layout.
-   The OCR output records reading order, page indices, and bounding boxes.
-2. **Transform.** Logos recovers chapters and sections,
-   assembles mathematical objects and proofs, and resolves explicit references.
-   The extracted objects retain links to their source fragments.
-3. **Load.** The processed representation is loaded into Neo4j.
-   The Viewer and Neo4j Browser provide two ways to explore the result.
+**Extract.** MinerU recognizes text, formulas, and page layout.
+The OCR output records reading order, page indices, and bounding boxes.
 
-| OCR blocks | Assembled objects |
-| :---: | :---: |
-| ![OCR blocks on a page from Bogopolsky](.github/assets/ocr-bogopolsky-page20.png) | ![Objects assembled from the same page](.github/assets/objects-bogopolsky-page20.png) |
+![OCR preview of a page from Bogopolsky](.github/assets/ocr-bogopolsky-page20.png)
+
+**Transform.** Logos recovers chapters and sections,
+assembles mathematical objects and proofs, and resolves explicit references.
+The extracted objects retain links to their source fragments.
+
+![Objects assembled from a page in Bogopolsky](.github/assets/objects-bogopolsky-page20.png)
+
+**Load.** The processed representation is loaded into Neo4j.
+The graph links the book structure to its mathematical objects.
+
+![Neo4j graph of the textbook structure](.github/assets/neo4j-structure.png)
 
 
 ## Explore a textbook
@@ -28,9 +32,12 @@ and follow a link to the corresponding location in the original PDF.
 
 ![Logos Viewer showing a theorem and its proof](.github/assets/viewer-sidorov.png)
 
-Neo4j Browser shows the same book as a graph.
-Sections contain objects, proofs connect to their statements,
-and references connect proofs to other results.
+Neo4j Browser lets readers explore mathematical objects and their relationships.
+
+![Neo4j graph of mathematical objects](.github/assets/neo4j-objects.png)
+
+Proofs connect to their statements,
+and references reveal chains of results used in a proof.
 
 ![Neo4j graph of theorems, proofs, and their references](.github/assets/neo4j-proof-references.png)
 
