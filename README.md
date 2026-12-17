@@ -1,279 +1,90 @@
 # Logos
 
-A knowledge graph for mathematical textbooks.
+Logos turns mathematical textbook PDFs into a searchable knowledge graph.
+It organizes definitions, theorems, proofs, and their references
+so readers can explore a chapter and return to the corresponding page.
+
+## From PDF to graph
+
+1. **Extract.** MinerU recognizes text, formulas, and page layout.
+   The OCR output records reading order, page indices, and bounding boxes.
+2. **Transform.** Logos recovers chapters and sections,
+   assembles mathematical objects and proofs, and resolves explicit references.
+   The extracted objects retain links to their source fragments.
+3. **Load.** The processed representation is loaded into Neo4j.
+   The Viewer and Neo4j Browser provide two ways to explore the result.
+
+| OCR blocks | Assembled objects |
+| :---: | :---: |
+| ![OCR blocks on a page from Bogopolsky](.github/assets/ocr-bogopolsky-page20.png) | ![Objects assembled from the same page](.github/assets/objects-bogopolsky-page20.png) |
 
 
+## Explore a textbook
 
-============================================================================
-ВОПРОС: 1. Что такое $\{ \emptyset \}$ ? Сколько элементов в этом множестве?
-============================================================================
+The Logos Viewer presents a book as a tree of chapters, sections,
+and mathematical objects.
+Readers can search the book, open a statement and its proof,
+and follow a link to the corresponding location in the original PDF.
 
-[1] QWEN БЕЗ ГРАФА
-Множество $\{ \emptyset \}$ — это множество с одним элементом — пустое множество.  
-Оно содержит **1 элемент**.
-Время: 0.58 с
+![Logos Viewer showing a theorem and its proof](.github/assets/viewer-sidorov.png)
 
-[2] QWEN С GRAPH RAG
-Найдено объектов: 1
-[sidorovAlgebra / 48:0, PDF page index 5 (0-based), Множества и отображения; definition] Подмножество множества
-Множество $X$ называется подмножеством множества $Y$ , если каждый элемент $x \in X$ принадлежит 𝑌.
+Neo4j Browser shows the same book as a graph.
+Sections contain objects, proofs connect to their statements,
+and references connect proofs to other results.
 
-Ответ: Множество $\{ \emptyset \}$ — это множество с одним элементом — пустое множество.  
-Оно содержит **1 элемент**.
-Источник: [sidorovAlgebra / 48:0, PDF page index 5 (0-based), Множества и отображения]
+![Neo4j graph of theorems, proofs, and their references](.github/assets/neo4j-proof-references.png)
 
-Время: 0.39 с (поиск 0.04 с; ответ 0.34 с)
+## Results
 
-============================================================================
-ВОПРОС: 3. Является ли множество $\{ \{ \emptyset \} \}$ одноэлементным?
-============================================================================
+The pipeline was run on three Russian-language textbooks:
+Bogopolsky's introduction to group theory,
+Sidorov and Vechtomov's abstract algebra,
+and Zorich's mathematical analysis.
 
-[1] QWEN БЕЗ ГРАФА
-Нет, множество $\{ \{ \emptyset \} \}$ не одноэлементное. Это множество состоит из одного элемента — $\{ \emptyset \}$.
-Время: 0.36 с
+| Textbook | OCR blocks | Objects | Proofs |
+| --- | ---: | ---: | ---: |
+| Bogopolsky | 1,678 | 584 | 107 |
+| Sidorov and Vechtomov | 4,088 | 508 | 119 |
+| Zorich | 10,140 | 977 | 17 |
+| **Total** | **15,906** | **2,069** | **243** |
 
-[2] QWEN С GRAPH RAG
-Найдено объектов: 2
-[sidorovAlgebra / 48:0, PDF page index 5 (0-based), Множества и отображения; definition] Подмножество множества
-Множество $X$ называется подмножеством множества $Y$ , если каждый элемент $x \in X$ принадлежит 𝑌.
+We compared Qwen3 0.6B answers to seven selected questions
+about Bogopolsky's textbook.
+Text retrieval and graph retrieval started from the same selected book card
+and used the same context limit.
+Graph retrieval followed links to related proofs, statements, formulas, and figures.
 
----
+| Context | Expected sources found | Complete source sets | Answer detail checks |
+| --- | ---: | ---: | ---: |
+| None | 0 / 20 | 0 / 7 | 3 / 23 |
+| Text retrieval | 3 / 20 | 2 / 7 | 6 / 23 |
+| Graph retrieval | 20 / 20 | 7 / 7 | 17 / 23 |
 
-[sidorovAlgebra / 2581:0, PDF page index 164 (0-based), Факторкольца. Идеалы; theorem] Теорема 3.4.2. Отношение эквивалентности $\sim$ на кольце $R$ является конгруэнцией, а само фактормножество $R / \sim$ становится кольцом относительно операций, индуцированных $R$ , тогда и только тогда, когда $I = \overline { { 0 } } -$ идеал и $\sim$ есть отношение сравнимости по модулю этого идеала.
-Теорема 3.4.2. Отношение эквивалентности $\sim$ на кольце $R$ является кон- груэнцией, а само фактормножество $R / \sim$ становится кольцом относи- тельно операций, индуцированных $R$ , тогда и только тогда, когда $I = \overline { { 0 } } -$ идеал и $\sim$ есть отношение сравнимости по модулю этого идеала.
+## Run locally
 
-Ответ: Множество $\{ \{ \emptyset \} \}$ — это одноэлементное множество, так как содержит только один элемент: $\{ \emptyset \}$.
-Источник: [sidorovAlgebra / 48:0, PDF page index 5 (0-based), Множества и отображения; sidorovAlgebra / 2581:0, PDF page index 164 (0-based), Факторкольца. Идеалы]
+From the repository root, enter the Nix development shell if applicable,
+then install dependencies and start Neo4j:
 
-Время: 0.42 с (поиск 0.02 с; ответ 0.40 с)
+```sh
+uv sync
+docker compose --project-directory . -f pipeline/graph/neo4j.compose.yaml up -d --wait
+uv run python -m scripts.semantic.transform bogopolsky
+uv run python -m scripts.graph.load_graph bogopolsky
+uv run python -m scripts.graph.viewer
+```
 
-============================================================================
-ВОПРОС: 5. Существуют ли множества $A , B _ { \mathrm { ~ H ~ C ~ } }$ , такие, что $A \in B , B \in C$ , но $A \notin C ?$
-============================================================================
+Open the [Logos Viewer](http://127.0.0.1:8765/)
+or inspect the graph in [Neo4j Browser](http://127.0.0.1:7474/browser/).
+See [RUN.md](RUN.md) for prerequisites, OCR, previews,
+and the full pipeline from a PDF URL.
 
-[1] QWEN БЕЗ ГРАФА
-Нет, таких множеств не существует. Если $ A \in B $, то $ B \in C $, но $ A \notin C $ — это невозможно, так как $ A $ и $ B $ связаны через $ A \in B $, а $ B \in C $, что означает, что $ A \in C $.
-Время: 0.70 с
+## Limitations
 
-[2] QWEN С GRAPH RAG
-Найдено объектов: 5
-[sidorovAlgebra / 2383:0, PDF page index 153 (0-based), Делимость в областях целостности; proposition] Свойства $\mathrm { H O } \varDelta$ 
-Предложение 3.3.4 (Свойства $\mathrm { H O } \varDelta$ ). Пусть $R$ — область целостности и $a , b , c , d , f \in R$ . Тогда верны следующие утверждения:
-1) Наибольший общий делитель определен с точностью до ассоцииро- ванности:
-$$
-d = \mathrm { H O } \Pi ( a , b ) = f \Longrightarrow d \sim f .
-$$
-2) НОД $( a , b ) = b \Longleftrightarrow b \colon a$ . $B$ частности, НОД(𝑎, 𝑎) = НОД $( a , 0 ) = a$
-3) Взятие НОД коммутативно:
-4) Взятие НОД ассоциативно:
-$$
-\mathrm { H O } \mathbb { I } ( \mathrm { H O } \mathbb { I } ( a , b ) , c ) = \mathrm { H O } \mathbb { I } ( a , \mathrm { H O } \mathbb { I } ( a , c ) ) .
-$$
-5) Умножение дистрибутивно относительно взятия НОД:
-$$
-\mathrm { H O } \Pi ( c a , c b ) = c \cdot \mathrm { H O } \Pi ( a , b )
-$$
+OCR errors can shift boundaries, and repeated numbering can make targets ambiguous.
+Ambiguous or missing targets remain unresolved.
 
----
+Object boundaries and reference targets are inferred by heuristics
+and depend strongly on the books being processed.
 
-[sidorovAlgebra / 48:0, PDF page index 5 (0-based), Множества и отображения; definition] Подмножество множества
-Множество $X$ называется подмножеством множества $Y$ , если каждый элемент $x \in X$ принадлежит 𝑌.
-
----
-
-[sidorovAlgebra / 2455:0, PDF page index 157 (0-based), Делимость в областях целостности; proposition] Предложение 3.3.8. Если в области целостности 𝑅 для каких-то элементов 𝑎 и 𝑏 существует НОД или НОК, то они оба существуют и связаны между собой равенством
-$$
-\mathrm { H O } \Pi ( a , b ) \mathrm { H O K } ( a , b ) = a b .
-$$
-Предложение 3.3.8. Если в области целостности 𝑅 для каких-то элемен- тов 𝑎 и 𝑏 существует НОД или НОК, то они оба существуют и связаны между собой равенством
-$$
-\mathrm { H O } \Pi ( a , b ) \mathrm { H O K } ( a , b ) = a b .
-$$
-
----
-
-[sidorovAlgebra / 3567:0, PDF page index 223 (0-based), Факториальные кольца; corollary] Следствие 3.10.4. $B$ факториальном кольце НОД и НОК любых двух элементов 𝑎 и 𝑏 всегда существуют и, если 𝑎 и 𝑏 ненулевые, то в обозначениях предложения 3.10.2 они задаются формулами:
-$$
-\begin{array} { r l } & { \mathrm { H O } \varLambda ( a , b ) = p _ { 1 } ^ { \mathrm { m i n } ( k _ { 1 } , l _ { 1 } ) } \cdot \dots \cdot p _ { s } ^ { \mathrm { m i n } ( k _ { s } , l _ { s } ) } , } \\ & { \mathrm { H O K } ( a , b ) = p _ { 1 } ^ { \mathrm { m a x } ( k _ { 1 } , l _ { 1 } ) } \cdot \dots \cdot p _ { s } ^ { \mathrm { m a x } ( k _ { s } , l _ { s } ) } . } \end{array}
-$$
-Следствие 3.10.4. $B$ факториальном кольце НОД и НОК любых двух эле- ментов 𝑎 и 𝑏 всегда существуют и, если 𝑎 и 𝑏 ненулевые, то в обозначениях предложения 3.10.2 они задаются формулами:
-$$
-\begin{array} { r l } & { \mathrm { H O } \varLambda ( a , b ) = p _ { 1 } ^ { \mathrm { m i n } ( k _ { 1 } , l _ { 1 } ) } \cdot \dots \cdot p _ { s } ^ { \mathrm { m i n } ( k _ { s } , l _ { s } ) } , } \\ & { \mathrm { H O K } ( a , b ) = p _ { 1 } ^ { \mathrm { m a x } ( k _ { 1 } , l _ { 1 } ) } \cdot \dots \cdot p _ { s } ^ { \mathrm { m a x } ( k _ { s } , l _ { s } ) } . } \end{array}
-$$
-
----
-
-[sidorovAlgebra / 3582:0, PDF page index 224 (0-based), Евклидовы кольца; definition] Евклидово кольцо
-Область целостности $R$ называется евклидовым кольцом, если на ней су- ществует функция
-$$
-v \colon R \backslash \{ 0 \}  \mathbb { N } _ { 0 } ,
-$$
-называемая евклидовой нормой, удовлетворяющая условию деления с остат- ком: для любых $a , b \in R$ , $b \neq 0$ , существуют $q , r \in R$ , такие, что
-$$
-a = b q + r ,
-$$
-причем либо $r = 0$ , либо $v ( r ) < v ( b )$ .
-
-Ответ: Нет, таких множеств $A, B_{\mathrm{H}C}$ с $A \in B, B \in C$ но $A \notin C$ не существует.
-Источник: [sidorovAlgebra / 2383:0, PDF page index 153 (0-based), Делимость в областях целостности; sidorovAlgebra / 48:0, PDF page index 5 (0-based), Множества и отображения; sidorovAlgebra / 2455:0, PDF page index 157 (0-based), Делимость в областях целостности; sidorovAlgebra / 3567:0, PDF page index 223 (0-based), Факториальные кольца; sidorovAlgebra / 3582:0, PDF page index 224 (0-based), Евклидовы кольца]
-
-Время: 0.57 с (поиск 0.03 с; ответ 0.54 с)
-
-============================================================================
-ВОПРОС: 6. Существуют ли множества $A \mathrm { ~ n ~ } B$ , такие, что множество $A ^ { 2 } \times B$ содер- жит: а) 12 элементов, б) 13 элементов?
-============================================================================
-
-[1] QWEN БЕЗ ГРАФА
-Нет, множества $A \cap B$ и $A^2 \times B$ не существуют, так как $A^2 \times B$ — это множество элементов $(A \times B)^2$, а не просто $A \cap B$.
-Время: 0.45 с
-
-[2] QWEN С GRAPH RAG
-Найдено объектов: 1
-[sidorovAlgebra / 48:0, PDF page index 5 (0-based), Множества и отображения; definition] Подмножество множества
-Множество $X$ называется подмножеством множества $Y$ , если каждый элемент $x \in X$ принадлежит 𝑌.
-
-Ответ: а) Да, множество $A^2 \times B$ содер- жит 12 элементов существует. Это возможно, если $A$ и $B$ — множества, которые содержат соответствующное количество элементов. Например, если $A$ содержит 2 элемента и $B$ содержит 6 элементов, то $A^2 \times B$ будет содержать $2 \times 6 = 12$ элементов.
-
-б) Да, множество $A^2 \times B$ содер- жит 13 элементов. Это возможно, если $A$ содержит 3 элемента и $B$ содержит 4 элемента, так как $3 \times 4 = 12$, но если $B$ содержит 4 элемента, то $A^2 \times B$ будет содержать $3 \times 4 = 12$ элементов. Если $B$ содержит 5 элементов, то $A^2 \times B$ будет содержать $3 \times 5 = 15$ элементов. Таким образом, возможно, но не обязательно, чтобы получить 13 элементов.
-Источник: [sidorovAlgebra / 48:0, PDF page index 5 (0-based), Множества и отображения]
-
-Время: 1.18 с (поиск 0.02 с; ответ 1.16 с)
-
-============================================================================
-ВОПРОС: 7. Докажите, что равенство $A \times B = B \times A$ означает равенство множеств 𝐴 и $B$ .
-============================================================================
-
-[1] QWEN БЕЗ ГРАФА
-Равенство $A \times B = B \times A$ означает, что множества $A$ и $B$ равны, если они содержат одинаковые элементы. Если $A \times B = B \times A$, то $A = B$.
-Время: 0.33 с
-
-[2] QWEN С GRAPH RAG
-Найдено объектов: 3
-[sidorovAlgebra / 48:0, PDF page index 5 (0-based), Множества и отображения; definition] Подмножество множества
-Множество $X$ называется подмножеством множества $Y$ , если каждый элемент $x \in X$ принадлежит 𝑌.
-
----
-
-[sidorovAlgebra / 1007:0, PDF page index 68 (0-based), Группы преобразований; corollary] Следствие 2.2.2. Множество всех четных перестановок из $S _ { n }$ образует группу относительно умножения перестановок, которая называется знакопеременной группой 𝑛-й степени и обозначается $A _ { n }$ .
-Следствие 2.2.2. Множество всех четных перестановок из $S _ { n }$ образует группу относительно умножения перестановок, которая называется зна- копеременной группой 𝑛-й степени и обозначается $A _ { n }$ .
-Proof: Доказательство. Обозначим через $A _ { n }$ множество четных перестановок из $S _ { n }$ . Оно не пусто (тождественная перестановка четна) и образует группу от- носительно умножения перестановок: произведение ассоциативно как компо- зиция отображений; роль нейтрального элемента играет тождественная пе- рестановка; если $f \in A _ { n }$ и
-$$
-f = f _ { 1 } \circ \dots \circ f _ { k } ,
-$$
-где $f _ { 1 } , \ldots , f _ { k }$ — транспозиции и $k$ четно, то, как легко видеть,
-$$
-f ^ { - 1 } = f _ { k } \circ . . . \circ f _ { 1 } .
-$$
-Перестановка $f ^ { - 1 }$ лежит в $A _ { n }$ , так как четна (раскладывается в произведение четного числа транспозиций).
-
----
-
-[sidorovAlgebra / 212:0, PDF page index 17 (0-based), Алгебраические операции; definition] Группоид
-Множество $A$ , на котором задана одна бинарная алгебраическая операция $f$ , называется группоидом и обозначается $\langle A , f \rangle$ , а чаще просто $A$ , если из контекста понятно, о какой именно операции $f$ на $A$ идет речь.
-
-Ответ: Равенство $A \times B = B \times A$ означает, что множества $A$ и $B$ являются равными, если они содержат элементы, которые могут быть перестанованы друг другом. Это связано с тем, что перестановка элементов множества $A$ (или $B$) является элементом группы $A_n$ или $B_n$, и так как $A_n$ и $B_n$ образуют группу, то $A$ и $B$ должны быть равными.
-Источник: [sidorovAlgebra / 48:0, PDF page index 5 (0-based), Множества и отображения; sidorovAlgebra / 1007:0, PDF page index 68 (0-based), Группы преобразований; sidorovAlgebra / 212:0, PDF page index 17 (0-based), Алгебраические операции]
-
-Время: 0.67 с (поиск 0.03 с; ответ 0.64 с)
-
-============================================================================
-ВОПРОС: 4. Приведите таблицы умножения и сложения в $\mathbb { Z } _ { 6 } \mathrm { ~ H ~ } \mathbb { Z } _ { 7 }$ .
-============================================================================
-
-[1] QWEN БЕЗ ГРАФА
-В $\mathbb{Z}_6$ и $\mathbb{Z}_7$ таблицы умножения и сложения будут выглядеть следующим образом:
-
-**В $\mathbb{Z}_6$:**
-- Умножение: $a \cdot b = ab \mod 6$
-- Сложение: $a + b = ab + b \mod 6$
-
-**В $\mathbb{Z}_7$:**
-- Умножение: $a \cdot b = ab \mod 7$
-- Сложение: $a + b = ab + b \mod 7$
-
-Если у вас есть конкретные числа, я могу помочь.
-Время: 0.74 с
-
-[2] QWEN С GRAPH RAG
-Найдено объектов: 1
-[sidorovAlgebra / 2383:0, PDF page index 153 (0-based), Делимость в областях целостности; proposition] Свойства $\mathrm { H O } \varDelta$ 
-Предложение 3.3.4 (Свойства $\mathrm { H O } \varDelta$ ). Пусть $R$ — область целостности и $a , b , c , d , f \in R$ . Тогда верны следующие утверждения:
-1) Наибольший общий делитель определен с точностью до ассоцииро- ванности:
-$$
-d = \mathrm { H O } \Pi ( a , b ) = f \Longrightarrow d \sim f .
-$$
-2) НОД $( a , b ) = b \Longleftrightarrow b \colon a$ . $B$ частности, НОД(𝑎, 𝑎) = НОД $( a , 0 ) = a$
-3) Взятие НОД коммутативно:
-4) Взятие НОД ассоциативно:
-$$
-\mathrm { H O } \mathbb { I } ( \mathrm { H O } \mathbb { I } ( a , b ) , c ) = \mathrm { H O } \mathbb { I } ( a , \mathrm { H O } \mathbb { I } ( a , c ) ) .
-$$
-5) Умножение дистрибутивно относительно взятия НОД:
-$$
-\mathrm { H O } \Pi ( c a , c b ) = c \cdot \mathrm { H O } \Pi ( a , b )
-$$
-
-Ответ: Таблицы умножения и сложения в $\mathbb{Z}_6$ и $\mathbb{Z}_7$:
-
-1. Умножение:  
-   $$
-   \mathrm{H O} \Pi (a, b) = a \cdot b \quad \text{для } a, b \in \mathbb{Z}_6
-   $$
-   $$
-   \mathrm{H O} \Pi (a, b) = a \cdot b \quad \text{для } a, b \in \mathbb{Z}_7
-   $$
-
-2. Сложение:  
-   $$
-   \mathrm{H O} \mathbb{Z}_6 \text{ и } \mathrm{H O} \mathbb{Z}_7 \text{ дистрибутивно относительно } \mathrm{H O} \Pi \text{ и } \mathrm{H O} \mathbb{I}
-   $$
-Источник: [sidorovAlgebra / 2383:0, PDF page index 153 (0-based), Делимость в областях целостности]
-
-Время: 1.04 с (поиск 0.02 с; ответ 1.02 с)
-
-============================================================================
-ВОПРОС: 7. Докажите, что при любом натуральном $m$ элемент $\overline { { k } }$ обратим в $\mathbb { Z } _ { n }$ тогда и только тогда, когда $k$ взаимно просто с $n$ .
-============================================================================
-
-[1] QWEN БЕЗ ГРАФА
-Докажем, что при любом натуральном $ m $ элемент $ \overline{k} $ обратим в $ \mathbb{Z}_n $ тогда и только тогда, когда $ k $ взимно с $ n $.
-
-1. Если $ k $ взимно с $ n $, то $ k $ обратим в $ \mathbb{Z}_n $, то есть $ k \cdot a \equiv 1 \mod{n} $ для некоторого $ a \in \mathbb{Z}_n $.
-2. Если $ \overline{k} $ обратим в $ \mathbb{Z}_n $, то $ k $ взимно с $ n $, то есть $ k $ и $ n $ взимно.
-3. Таким образом, при любом $ m $ элемент $ \overline{k} $ обратим в $ \mathbb{Z}_n $ тогда и только тогда, когда $ k $ взимно с $ n $.
-
-Ответ: Если $ k $ взимно с $ n $, то $ \overline{k} $ обратим в $ \mathbb{Z}_n $, и наоборот.
-Время: 1.37 с
-
-[2] QWEN С GRAPH RAG
-Найдено объектов: 2
-[sidorovAlgebra / 2422:0, PDF page index 155 (0-based), Делимость в областях целостности; proposition] Свойства взаимной простоты
-Предложение 3.3.6 (Свойства взаимной простоты). Для элементов обла- сти целостности 𝑅 справедливы следующие утверждения:
-1) Если элемент 𝑎 взаимно прост с 𝑏 и 𝑐, то 𝑎 взаимно прост и с их произведением 𝑏𝑐.
-2) Если элемент 𝑎 взаимно прост с $b$ , то 𝑎 взаимно прост с любой на- туральной степенью $b ^ { n }$ этого элемента.
-3) Если элемент 𝑎 взаимно прост с каждым из элементов $b _ { 1 } , \ldots , b _ { n }$ , то 𝑎 взаимно прост с произведением $b _ { 1 } \cdots \cdot b _ { n }$ этих элементов.
-
----
-
-[sidorovAlgebra / 1812:0, PDF page index 119 (0-based), Приложения групп в теории чисел; proposition] Предложение 2.10.1. Множество $\mathbb { Z } _ { n } ^ { * }$ всех обратимых элементов кольца $\mathbb { Z } _ { n }$ образует коммутативную мультипликативную группу, состоящую в точности из тех элементов ${ \overline { { k } } } \in \mathbb { Z } _ { n }$ , что $k$ и $n$ взаимно просты, и поэтому $\left| \mathbb { Z } _ { n } ^ { * } \right| = \varphi ( n )$ .
-Предложение 2.10.1. Множество $\mathbb { Z } _ { n } ^ { * }$ всех обратимых элементов кольца $\mathbb { Z } _ { n }$ образует коммутативную мультипликативную группу, состоящую в точности из тех элементов ${ \overline { { k } } } \in \mathbb { Z } _ { n }$ , что $k$ и $n$ взаимно просты, и поэтому $\left| \mathbb { Z } _ { n } ^ { * } \right| = \varphi ( n )$ .
-Proof: Доказательство. Докажем, что элемент ${ \overline { { k } } } \in \mathbb { Z } _ { n }$ обратим тогда и только тогда, когда $k$ и $n$ взаимно просты. В самом деле, обратимость $\overline { { k } }$ равносильна существованию элемента ${ \overline { { x } } } \in \mathbb { Z } _ { n }$ , что ${ \overline { { 1 } } } = { \overline { { k } } } \cdot { \overline { { x } } } = { \overline { { k x } } }$ , или, что то же самое,
-$$
-k x \equiv 1 { \pmod { n } } \Longleftrightarrow k x - 1 = n y { \mathrm { ~ { \underline { { \mathrm { { { \scriptscriptstyle ~ { \it { A } ~ } } } } } } } ~ { \mathrm { { \scriptscriptstyle { ~ { \it { ~ I } ~ } } } } } ~ { \mathrm { { ~ I } ~ e n o d ~ } } } } { \mathrm { p o r o } }
-$$
-т. е. $k x + n ( - y ) = 1$ , что равносильно взаимной простоте $k \mathrm { ~ n ~ }$ .
-Ясно, что множество $\mathbb { Z } _ { n } ^ { * }$ замкнуто относительно умножения, так как
-$$
-\begin{array} { r } { \overline { { k } } , \overline { { l } } \in \mathbb { Z } _ { n } ^ { * } \Longleftrightarrow ( k , n ) = 1 , ( l , n ) = 1 \Longleftrightarrow ( k l , n ) = 1 \Longleftrightarrow \overline { { k l } } \in \mathbb { Z } _ { n } ^ { * } . } \end{array}
-$$
-Коммутативность и ассоциативность умножения следуют из свойств умно- жения в $\mathbb { Z }$ . Класс единицы $\overline { { 1 } } \in \mathbb { Z } _ { n } ^ { * }$ — нейтральный по умножению элемент. Каждый элемент из $\mathbb { Z } _ { n } ^ { * }$ обратим по определению $\mathbb { Z } _ { n } ^ { * }$ . Таким образом, $\mathbb { Z } _ { n } ^ { * } -$ коммутативная мультипликативная группа. ■
-
-Ответ: Докажем, что при любом натуральном $ m $ элемент $ \overline{k} \in \mathbb{Z}_n $ обратим в $ \mathbb{Z}_n $ тогда и только тогда, когда $ k $ и $ n $ взаимно просты. В самом деле, обратимость $ \overline{k} $ равносильна существованию элемента $ \overline{x} \in \mathbb{Z}_n $, что $ kx \equiv 1 \pmod{n} $, то есть $ k $ и $ n $ взаимно просты. Множество $ \mathbb{Z}_n^* $ — это коммутативная мультипликативная группа, состоящая в точности из тех элементов $ \overline{k} \in \mathbb{Z}_n $, что $ k $ и $ n $ взаимно просты, и поэтому $ |\mathbb{Z}_n^*| = \varphi(n) $.
-Источник: [sidorovAlgebra / 2422:0, PDF page index 155 (0-based), Делимость в областях целостности; sidorovAlgebra / 1812:0, PDF page index 119 (0-based), Приложения групп в теории чисел]
-
-Время: 2.07 с (поиск 0.16 с; ответ 1.92 с)
-
-============================================================================
-Среднее время Qwen без графа: 0.65 с
-Среднее время Qwen с Graph RAG: 0.91 с
-Сравнение времени не является оценкой качества ответа.
+An LLM-based extraction approach was too heavy and unreliable with small models,
+so it is not included in the repository.

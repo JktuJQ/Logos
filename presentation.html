@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logos · Итоговый контроль</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #faf9f5;
+  --ink: #191919;
+  --accent: #e30627;
+  --rule: #d4d0c5;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: #242424;
+  font-family: Arial, sans-serif;
+  color: var(--ink);
+}
+.deck { display: grid; gap: 1rem; }
+.slide {
+  width: min(100vw, 177.7778dvh);
+  aspect-ratio: 16 / 9;
+  container-type: inline-size;
+  position: relative;
+  overflow: hidden;
+  background: var(--paper);
+}
+.cover {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: 4.6cqw 5.1cqw 4cqw;
+}
+header, footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+header { font-size: 1.65cqw; }
+.brand { font-size: 2.65cqw; font-weight: 750; letter-spacing: -.06em; }
+.brand::before {
+  content: "";
+  display: inline-block;
+  width: .65em;
+  height: .65em;
+  margin-right: .35em;
+  background: var(--accent);
+}
+.title { align-self: center; }
+h1 {
+  margin: 0;
+  font-size: 6.8cqw;
+  letter-spacing: -.058em;
+  line-height: .99;
+}
+.title p { margin: 1.65cqw 0 0; font-size: 1.9cqw; }
+footer {
+  border-top: 1px solid var(--rule);
+  padding-top: 1.55cqw;
+  font-size: 1.65cqw;
+}
+.authors {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: .48cqw 3cqw;
+  list-style: none;
+}
+.problem {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: 4.6cqw 5.1cqw 4cqw;
+}
+.problem h2 {
+  margin: 0;
+  font-size: 5.4cqw;
+  letter-spacing: -.055em;
+  line-height: 1.02;
+}
+.problem-body { align-self: center; }
+.problem-body p { max-width: 72cqw; font-size: 2.05cqw; line-height: 1.4; }
+.proof-path {
+  display: flex;
+  align-items: center;
+  gap: 3cqw;
+  margin-top: 2.2cqw;
+  font-size: 2cqw;
+  font-weight: 700;
+}
+.proof-path span { padding: .65em 0; border-bottom: .23cqw solid var(--accent); }
+.problem footer { display: block; max-width: 100%; line-height: 1.45; }
+.content-slide {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: 4.6cqw 5.1cqw 4cqw;
+}
+.content-slide h2 {
+  margin: 0 0 2.3cqw;
+  font-size: 4.7cqw;
+  line-height: 1.05;
+  letter-spacing: -.05em;
+}
+.content-body { align-self: center; }
+.content-slide p { font-size: 1.9cqw; line-height: 1.4; }
+.content-slide footer { display: block; font-size: 1.6cqw; line-height: 1.4; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: 1.65cqw; }
+th, td { padding: .8cqw 1.2cqw .8cqw 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 700; }
+.source-steps { display: flex; align-items: baseline; gap: 1.5cqw; margin: 3cqw 0; font-size: 2.05cqw; }
+.source-steps b { color: var(--accent); }
+.source-steps span { border-bottom: .22cqw solid var(--accent); padding-bottom: .6cqw; }
+.ocr-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 27cqw;
+  gap: 4cqw;
+  align-items: center;
+}
+.ocr-layout figure { margin: 0; text-align: center; }
+.ocr-layout img { display: block; height: 34cqw; max-width: 100%; margin: auto; object-fit: contain; }
+.ocr-layout figcaption { margin-top: .6cqw; color: #555; font-size: 1.25cqw; }
+.json-example {
+  margin: 0;
+  padding: 1.5cqw 1.8cqw;
+  border-left: .35cqw solid var(--accent);
+  background: #f0eee8;
+  font: 1.55cqw/1.55 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.transform-flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: .9cqw; }
+.transform-flow div { border-top: .28cqw solid var(--accent); padding-top: .8cqw; font-size: 1.48cqw; line-height: 1.3; }
+.transform-flow strong { display: block; margin-bottom: .5cqw; font-size: 1.7cqw; }
+.detail-list { padding-left: 1.4em; font-size: 1.8cqw; line-height: 1.45; }
+.detail-list li { margin: .7cqw 0; }
+.object-preview { display: grid; grid-template-columns: 1fr 52%; align-items: center; gap: 2cqw; }
+.object-preview figure { margin: 0; }
+.object-preview img { width: 100%; max-height: 31cqw; object-fit: contain; display: block; }
+.object-preview figcaption { margin-top: .5cqw; font-size: 1.15cqw; color: #555; text-align: center; }
+.graph-path {
+  display: flex;
+  align-items: center;
+  gap: 1.2cqw;
+  margin-top: 2.7cqw;
+}
+.graph-path .node {
+  display: grid;
+  place-items: center;
+  width: 13cqw;
+  height: 13cqw;
+  border: .22cqw solid #a33;
+  border-radius: 50%;
+  text-align: center;
+  font-size: 1.45cqw;
+  line-height: 1.3;
+}
+.graph-path .edge { font-size: 1.3cqw; color: #a33; text-align: center; }
+.query {
+  margin: 1.8cqw 0 0;
+  padding: 1.3cqw 1.6cqw;
+  border-left: .3cqw solid var(--accent);
+  background: #f0eee8;
+  font: 1.35cqw/1.5 monospace;
+  white-space: pre-wrap;
+}
+.viewer-layout {
+  display: grid;
+  grid-template-columns: 37% 1fr;
+  gap: 3cqw;
+  align-items: center;
+}
+.viewer-layout h2 { margin-bottom: 1.6cqw; }
+.viewer-layout p { font-size: 1.65cqw; }
+.graph-gallery {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.3cqw;
+  align-items: start;
+}
+.graph-gallery figure, .viewer-screenshot { margin: 0; }
+.graph-gallery img { width: 100%; height: 29cqw; object-fit: contain; display: block; background: #202124; }
+.graph-gallery figcaption, .viewer-screenshot figcaption {
+  margin-top: .6cqw;
+  color: #555;
+  font-size: 1.2cqw;
+  text-align: center;
+}
+.viewer-screenshot img { display: block; width: 100%; max-height: 31cqw; object-fit: contain; }
+@page { size: 320mm 180mm; margin: 0; }
+@media print {
+  body { display: block; min-height: 0; background: var(--paper); }
+  .deck { display: block; }
+  .slide + .slide { break-before: page; }
+  .slide {
+    width: 320mm;
+    height: 180mm;
+    break-inside: avoid;
+    print-color-adjust: exact;
+  }
+}
+</style>
+</head>
+<body>
+<main class="deck">
+<section class="slide" aria-label="Титульный слайд">
+  <div class="cover">
+    <header>
+      <span class="brand">Logos</span>
+      <span>Итоговый контроль · 1 семестр</span>
+    </header>
+    <div class="title">
+      <h1>Граф знаний<br>по математическим<br>учебникам</h1>
+      <p>От PDF к утверждениям, доказательствам и их источникам</p>
+    </div>
+    <footer>
+      <ul class="authors" aria-label="Авторы проекта">
+        <li>Арнаутов Петр</li>
+        <li>Ефимов Владислав</li>
+        <li>Мамонтов Олег</li>
+        <li>Седов Григорий</li>
+      </ul>
+      <span>НИЯУ МИФИ · Б23-215</span>
+    </footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="problem-title">
+  <div class="problem">
+    <header>
+      <span class="brand">Logos</span>
+      <span>Постановка задачи</span>
+    </header>
+    <div class="problem-body">
+      <h2 id="problem-title">Как ориентироваться<br>в математическом учебнике?</h2>
+      <p>
+        Теоремы, определения и леммы часто обозначены номерами.
+        Чтобы понять ссылку «по лемме 2.3», приходится искать саму лемму.
+        Оглавление помогает найти параграф, но обычно не показывает,
+        какие математические объекты в нём есть и как они связаны.
+      </p>
+      <div class="proof-path" aria-label="Пример цепочки ссылок">
+        <span>Теорема 7.2</span><b aria-hidden="true">→</b>
+        <span>Теорема 7.1</span><b aria-hidden="true">→</b>
+        <span>Предложение 6.2</span>
+      </div>
+    </div>
+    <footer>
+      <strong>Задача Logos</strong> — структурировать учебник и сделать его содержание доступным
+      для навигации. Viewer показывает дерево объектов внутри глав и параграфов,
+      а Neo4j Browser — связи между утверждениями и доказательствами.
+    </footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="sources-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Поиск и сравнение источников</span></header>
+    <div class="content-body">
+      <h2 id="sources-title">Источники математических книг</h2>
+      <table>
+        <thead>
+          <tr><th>Источник</th><th>Материалы</th><th>Форматы</th><th>Язык</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><a href="https://math.ru/lib/">Math.ru</a></td>
+            <td>Математическая библиотека МЦНМО</td>
+            <td>PDF, DjVu, HTML и другие</td><td>Русский</td>
+          </tr>
+          <tr>
+            <td><a href="https://pretextbook.org/catalog.html">PreTeXt</a></td>
+            <td>Каталог открытых учебников</td>
+            <td>PDF, HTML, исходные материалы</td><td>Преимущественно английский</td>
+          </tr>
+          <tr>
+            <td><a href="https://openstax.org/new-subjects/math-books">OpenStax</a></td>
+            <td>Открытые учебники по математике</td>
+            <td>PDF, веб-версия</td><td>Английский</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <footer>
+      Для разработки выбрали знакомые русскоязычные учебники:
+      по ним удобно проверять математические объекты и связи.
+    </footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="corpus-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Анализ источников</span></header>
+    <div class="content-body">
+      <h2 id="corpus-title">Проверка на трёх учебниках</h2>
+      <table>
+        <thead><tr><th>Учебник</th><th>Тема</th><th>Особенности PDF</th></tr></thead>
+        <tbody>
+          <tr><td>Богопольский</td><td>Теория групп</td><td>Скан, рисунки и ссылки</td></tr>
+          <tr><td>Сидоров и Вехтомов</td><td>Абстрактная алгебра</td><td>Текстовый слой, вложенная нумерация</td></tr>
+          <tr><td>Зорич</td><td>Математический анализ</td><td>Текстовый слой, формулы и большой объём</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <footer>
+      Проверяем поиск определений, теорем и доказательств на книгах с разной структурой.
+      Пайплайн принимает PDF как с текстовым слоем, так и со сканированными страницами.
+    </footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="download-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Выгрузка данных</span></header>
+    <div class="content-body">
+      <h2 id="download-title">Как получаем PDF</h2>
+      <p>Для выбранных учебников подготовлены скрипты скачивания.</p>
+      <div class="source-steps" aria-label="Этапы загрузки PDF">
+        <span>Ссылка на PDF</span><b aria-hidden="true">→</b>
+        <span>Проверка файла</span><b aria-hidden="true">→</b>
+        <span>data/books/</span>
+      </div>
+      <p>
+        Скрипт проверяет формат и SHA-256, чтобы использовать то же издание,
+        для которого уже сохранён результат распознавания.
+      </p>
+    </div>
+    <footer>
+      Для других учебников можно передать прямую ссылку на PDF в общий ETL-скрипт.
+    </footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="ocr-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Извлечение данных · OCR</span></header>
+    <div class="content-body">
+      <h2 id="ocr-title">От PDF к блокам страницы</h2>
+      <div class="ocr-layout">
+        <div>
+          <div class="source-steps">
+            <span>PDF</span><b aria-hidden="true">→</b><span>MinerU</span>
+            <b aria-hidden="true">→</b><span>OCR JSON</span>
+          </div>
+          <p>
+            MinerU выделяет области страницы, распознаёт текст и формулы
+            и сохраняет порядок чтения.
+          </p>
+          <p>
+            Используем pipeline MinerU 2.7.6 с профилем <strong>east_slavic</strong>.
+            Для распознавания можно выбрать CPU или GPU.
+          </p>
+        </div>
+        <figure>
+          <img src=".github/assets/ocr-bogopolsky-page20.png"
+               alt="Страница учебника Богопольского с рамками OCR-блоков">
+          <figcaption>Богопольский · лист PDF 20</figcaption>
+        </figure>
+      </div>
+    </div>
+    <footer>
+      Обрабатываем как PDF с текстовым слоем, так и отсканированные страницы.
+    </footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="ocr-output-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Результат OCR</span></header>
+    <div class="content-body">
+      <h2 id="ocr-output-title">Что сохраняем после OCR</h2>
+      <p>Пример блока с формулой из учебника Богопольского</p>
+      <pre class="json-example"><code>{
+  &quot;type&quot;: &quot;equation&quot;,
+  &quot;text&quot;: &quot;$$\nN _ { G } ( H ) = \\{ g \\in G | g H g ^ { - 1 } = H \\} .\n$$&quot;,
+  &quot;text_format&quot;: &quot;latex&quot;,
+  &quot;bbox&quot;: [323, 767, 657, 790],
+  &quot;page_idx&quot;: 19
+}</code></pre>
+      <p>
+        <strong>bbox</strong> задаёт положение на странице,
+        <strong>page_idx</strong> — индекс листа PDF с нуля.
+      </p>
+    </div>
+    <footer>
+      Упорядоченный <strong>content_list</strong> сохраняем в <strong>data/ocr/</strong>.
+      Он позволяет повторять семантическую обработку без повторного распознавания книги.
+    </footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="transform-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Обработка данных · Transform</span></header>
+    <div class="content-body">
+      <h2 id="transform-title">От OCR к структуре книги</h2>
+      <div class="transform-flow">
+        <div><strong>1. Блоки</strong>Порядок, текст и координаты из OCR</div>
+        <div><strong>2. Структура</strong>Оглавление, главы и параграфы</div>
+        <div><strong>3. Объекты</strong>Формулировки, доказательства и примеры</div>
+        <div><strong>4. Ссылки</strong>Утверждения, формулы и рисунки</div>
+        <div><strong>5. Результат</strong>Представление книги для графа</div>
+      </div>
+      <p>Каждый объект сохраняет привязку к исходным OCR-блокам и страницам PDF.</p>
+    </div>
+    <footer>Один сохранённый OCR можно использовать для повторных запусков Transform.</footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="structure-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Transform · структура</span></header>
+    <div class="content-body">
+      <h2 id="structure-title">Восстанавливаем оглавление</h2>
+      <ul class="detail-list">
+        <li>По OCR-блокам находим страницы, похожие на оглавление.</li>
+        <li>Извлекаем слова и координаты через Poppler; для скана используем Tesseract.</li>
+        <li>Сопоставляем номера и названия разделов с заголовками в тексте.</li>
+        <li>Определяем границы глав и параграфов в последовательности блоков.</li>
+      </ul>
+    </div>
+    <footer>Результат — дерево разделов и диапазоны блоков для каждого раздела.</footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="objects-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Transform · объекты</span></header>
+    <div class="content-body object-preview">
+      <div>
+        <h2 id="objects-title">Собираем объекты</h2>
+        <p>Находим начала определений, теорем, предложений и других объектов по заголовкам и формулировкам.</p>
+        <p>Объединяем связанные текстовые блоки и формулы. Доказательства сохраняем отдельно и привязываем к утверждениям.</p>
+      </div>
+      <figure>
+        <img src=".github/assets/objects-bogopolsky-page20.png"
+             alt="Предложения и доказательства на странице Богопольского, выделенные после Transform">
+        <figcaption>Разметка объектов · Богопольский, лист PDF 20</figcaption>
+      </figure>
+    </div>
+    <footer>Рамки показывают, какие OCR-блоки вошли в каждый объект.</footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="heuristics-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Transform · эвристики</span></header>
+    <div class="content-body">
+      <h2 id="heuristics-title">Собираем фрагменты в целое</h2>
+      <table>
+        <thead><tr><th>Ситуация</th><th>Что учитываем при сборке</th></tr></thead>
+        <tbody>
+          <tr><td>Список после формулировки</td><td>Нумерацию и последовательность пунктов</td></tr>
+          <tr><td>Определение с формулой</td><td>Текст до и после формулы, границы соседних объектов</td></tr>
+          <tr><td>Доказательство</td><td>Начальную метку, конец доказательства и границы раздела</td></tr>
+          <tr><td>Продолжение через страницу</td><td>Порядок блоков и положение фрагментов в PDF</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <footer>Для просмотра очищаем переносы и предлагаем названия некоторых определений.</footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="references-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Transform · связи</span></header>
+    <div class="content-body">
+      <h2 id="references-title">Находим ссылки и источники</h2>
+      <ul class="detail-list">
+        <li>В доказательствах ищем упоминания теорем, лемм и других результатов.</li>
+        <li>Сопоставляем тип, номер и положение в книге с найденными объектами.</li>
+        <li>Распознаём ссылки на формулы и рисунки и ищем их на страницах.</li>
+        <li>Для каждой ссылки сохраняем фразу и её положение в исходном тексте.</li>
+      </ul>
+    </div>
+    <footer>
+      Результат Transform — структура, объекты и ссылки;
+      итоговый <strong>book_representation.json</strong> используется для загрузки в граф.
+    </footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="load-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Хранение данных · Load</span></header>
+    <div class="content-body">
+      <h2 id="load-title">Загружаем книгу в Neo4j</h2>
+      <p>
+        <strong>Neo4j</strong> — графовая база данных:
+        информация хранится в узлах и связях между ними.
+      </p>
+      <div class="source-steps">
+        <span>book_representation.json</span><b aria-hidden="true">→</b>
+        <span>Проверка данных</span><b aria-hidden="true">→</b>
+        <span>Граф книги</span>
+      </div>
+      <p>
+        Загрузчик проверяет фрагменты исходного текста и создаёт узлы разделов,
+        объектов, доказательств и OCR-блоков.
+      </p>
+    </div>
+    <footer>Повторная загрузка заменяет граф выбранной книги одной транзакцией.</footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="cypher-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Neo4j · модель графа</span></header>
+    <div class="content-body">
+      <h2 id="cypher-title">От утверждений к связям</h2>
+      <table>
+        <thead><tr><th>Связь</th><th>Что означает</th></tr></thead>
+        <tbody>
+          <tr><td><strong>CONTAINS</strong></td><td>Книга содержит раздел, раздел — объекты</td></tr>
+          <tr><td><strong>PROVES</strong></td><td>Доказательство относится к утверждению</td></tr>
+          <tr><td><strong>USES / REFERS_TO</strong></td><td>В доказательстве используется или упоминается результат</td></tr>
+          <tr><td><strong>HAS_SOURCE</strong></td><td>Объект связан с исходным OCR-фрагментом</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <footer>
+      На языке запросов <strong>Cypher</strong> можно искать объекты и проходить по их связям.
+    </footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="graph-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Результат · Neo4j Browser</span></header>
+    <div class="content-body">
+      <h2 id="graph-title">Теорема и её зависимости</h2>
+      <p>Учебник Богопольского · пример запроса по графу</p>
+      <div class="graph-path" aria-label="Доказательство теоремы 7.2 использует теорему 7.1">
+        <div class="node">Теорема<br>7.2</div>
+        <div class="edge">← PROVES —</div>
+        <div class="node">Доказательство<br>теоремы 7.2</div>
+        <div class="edge">— USES →</div>
+        <div class="node">Теорема<br>7.1</div>
+      </div>
+      <pre class="query">MATCH p = (:MathObject {book_id: 'bogopolsky', label: 'Теорема 7.2'})
+          &lt;-[:PROVES]-(:Proof)-[:USES]-&gt;(:MathObject)
+RETURN p</pre>
+    </div>
+    <footer>
+      Neo4j Browser отображает результат запроса как граф;
+      связи ведут к доказательству и использованному утверждению.
+    </footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="neo4j-gallery-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Результат · Neo4j Browser</span></header>
+    <div class="content-body">
+      <h2 id="neo4j-gallery-title">Учебник как граф</h2>
+      <div class="graph-gallery">
+        <figure>
+          <img src=".github/assets/neo4j-structure.png"
+               alt="Граф глав и разделов учебника Сидорова и Вехтомова в Neo4j Browser">
+          <figcaption>Книга, главы и разделы</figcaption>
+        </figure>
+        <figure>
+          <img src=".github/assets/neo4j-objects.png"
+               alt="Фрагмент графа с разделами, утверждениями, доказательствами и источниками">
+          <figcaption>Объекты, доказательства и исходные блоки</figcaption>
+        </figure>
+      </div>
+    </div>
+    <footer>По связям графа можно перейти от раздела к объекту и его источнику в учебнике.</footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="neo4j-proofs-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Результат · Neo4j Browser</span></header>
+    <div class="content-body viewer-layout">
+      <div>
+        <h2 id="neo4j-proofs-title">Как результаты связаны друг с другом</h2>
+        <p>В графе показаны теоремы, их доказательства и упомянутые результаты.</p>
+        <p>Связи <strong>PROVES</strong> и <strong>USES</strong> позволяют проследить переходы между ними.</p>
+      </div>
+      <figure class="viewer-screenshot">
+        <img src=".github/assets/neo4j-proof-references.png"
+             alt="Граф теорем и доказательств со ссылками на другие математические объекты">
+        <figcaption>Учебник Сидорова и Вехтомова · граф связей в доказательствах</figcaption>
+      </figure>
+    </div>
+    <footer>Жёлтые узлы — доказательства, розовые — математические объекты.</footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="viewer-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Результат · Viewer</span></header>
+    <div class="content-body viewer-layout">
+      <div>
+        <h2 id="viewer-title">Учебник, по которому удобно перемещаться</h2>
+        <p>Выбираем книгу и главу, ищем определение или теорему в дереве объектов.</p>
+        <p>Открываем формулировку, доказательство и связанные результаты.</p>
+        <p>Переходим к нужному месту в исходном PDF.</p>
+      </div>
+      <figure class="viewer-screenshot">
+        <img src=".github/assets/viewer-sidorov.png"
+             alt="Дерево объектов и карточка теоремы с доказательством в Logos Viewer">
+        <figcaption>Теорема и её доказательство в Logos Viewer</figcaption>
+      </figure>
+    </div>
+    <footer>
+      Viewer получает данные из Neo4j, а ссылка открывает исходный PDF на странице объекта.
+    </footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="results-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Результаты обработки</span></header>
+    <div class="content-body">
+      <h2 id="results-title">От трёх книг к 2 069 объектам</h2>
+      <table>
+        <thead><tr><th>Учебник</th><th>OCR-блоки</th><th>Объекты</th><th>Доказательства</th></tr></thead>
+        <tbody>
+          <tr><td>Богопольский</td><td>1 678</td><td>584</td><td>107</td></tr>
+          <tr><td>Сидоров и Вехтомов</td><td>4 088</td><td>508</td><td>119</td></tr>
+          <tr><td>Зорич</td><td>10 140</td><td>977</td><td>17</td></tr>
+          <tr><th>Всего</th><th>15 906</th><th>2 069</th><th>243</th></tr>
+        </tbody>
+      </table>
+      <p>Граф объединяет определения, теоремы, примеры, доказательства и рисунки.</p>
+    </div>
+    <footer>Доказательства включены в число объектов. Подсчёт показывает объём извлечённых данных.</footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="rag-method-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Проверка результата · Graph RAG</span></header>
+    <div class="content-body">
+      <h2 id="rag-method-title">Граф как источник контекста для LLM</h2>
+      <div class="source-steps">
+        <span>Вопрос</span><b aria-hidden="true">→</b><span>Поиск в графе</span>
+        <b aria-hidden="true">→</b><span>Фрагменты книги</span>
+        <b aria-hidden="true">→</b><span>Ответ Qwen</span>
+      </div>
+      <p>
+        По выбранной карточке обходим связи к доказательствам, утверждениям,
+        формулам и рисункам. Найденные выдержки передаём модели вместе с вопросом.
+      </p>
+      <p>
+        Сравнили ответы <strong>Qwen3 0.6B</strong> без контекста,
+        с текстовым поиском и с поиском по графу.
+      </p>
+    </div>
+    <footer>
+      Семь вопросов по Богопольскому; текстовый и графовый поиск начинают
+      с одной карточки и используют одинаковый лимит контекста.
+    </footer>
+  </div>
+</section>
+<section class="slide" aria-labelledby="rag-results-title">
+  <div class="content-slide">
+    <header><span class="brand">Logos</span><span>Проверка результата · Graph RAG</span></header>
+    <div class="content-body">
+      <h2 id="rag-results-title">Граф помогает находить источники</h2>
+      <table>
+        <thead>
+          <tr><th>Режим</th><th>Найдено источников</th><th>Полные наборы</th><th>Детали в ответах</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Без контекста</td><td>0 / 20</td><td>0 / 7</td><td>3 / 23</td></tr>
+          <tr><td>Текстовый поиск</td><td>3 / 20</td><td>2 / 7</td><td>6 / 23</td></tr>
+          <tr><td><strong>Поиск по графу</strong></td><td><strong>20 / 20</strong></td><td><strong>7 / 7</strong></td><td><strong>17 / 23</strong></td></tr>
+        </tbody>
+      </table>
+      <p>Связи графа помогают собрать источники для ответа модели или агента.</p>
+    </div>
+    <footer>
+      Семь выбранных вопросов и ожидаемые источники. Проверки деталей ищут заданные
+      элементы ответа; они не оценивают его математическую полноту.
+    </footer>
+  </div>
+</section>
+
+<section class="slide" aria-labelledby="closing-title">
+  <div class="cover">
+    <header>
+      <span class="brand">Logos</span>
+      <span>НИЯУ МИФИ · Б23-215</span>
+    </header>
+    <div class="title">
+      <h1 id="closing-title">Спасибо<br>за внимание!</h1>
+      <p>От страницы учебника — к графу математических знаний</p>
+    </div>
+    <footer>
+      <span>Арнаутов Петр · Ефимов Владислав · Мамонтов Олег · Седов Григорий</span>
+      <span>Вопросы?</span>
+    </footer>
+  </div>
+</section>
+</main>
+</body>
+</html>
